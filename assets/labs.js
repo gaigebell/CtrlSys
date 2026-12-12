@@ -305,12 +305,21 @@
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    const left = width < 400 ? 39 : 51;
-    const right = width - 18;
-    const top = 26;
-    const bottom = height - 40;
     const [xmin, xmax] = spec.x;
     const [ymin, ymax] = spec.y;
+    let left = width < 400 ? 39 : 51;
+    let right = width - 18;
+    let top = 26;
+    let bottom = height - 40;
+    if (spec.equalUnits) {
+      const unit = Math.min((right - left) / (xmax - xmin), (bottom - top) / (ymax - ymin));
+      const xPadding = (right - left - unit * (xmax - xmin)) / 2;
+      const yPadding = (bottom - top - unit * (ymax - ymin)) / 2;
+      left += xPadding;
+      right -= xPadding;
+      top += yPadding;
+      bottom -= yPadding;
+    }
     const screenX = (x) => left + (right - left) * (x - xmin) / (xmax - xmin);
     const screenY = (y) => bottom - (bottom - top) * (y - ymin) / (ymax - ymin);
     const grid = dark ? '#3a405f' : '#e3e7f0';
@@ -357,6 +366,15 @@
     if (spec.band) {
       ctx.fillStyle = '#584fd21e';
       ctx.fillRect(left, screenY(spec.band[1]), right - left, screenY(spec.band[0]) - screenY(spec.band[1]));
+    }
+    for (const { color, data } of spec.regions || []) {
+      const [[firstX, firstY], ...points] = data;
+      ctx.beginPath();
+      ctx.moveTo(screenX(firstX), screenY(firstY));
+      for (const [x, y] of points) ctx.lineTo(screenX(x), screenY(y));
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
     }
     for (const guide of spec.guides || []) {
       const x = screenX(guide.x);
@@ -421,9 +439,10 @@
   }
 
   function legend(series) {
-    return series.map(({ label, color, dashed, points }) =>
-      '<span><i class="' + (points ? 'legend-point' : dashed ? 'legend-dashed' : '') +
-      '" style="--series-color:' + color + '" aria-hidden="true"></i>' + label + '</span>').join('');
+    return series.map(({ label, color, dashed, points, cross, hollow }) => {
+      const shape = cross ? 'legend-cross' : hollow ? 'legend-ring' : points ? 'legend-point' : dashed ? 'legend-dashed' : '';
+      return '<span><i class="' + shape + '" style="--series-color:' + color + '" aria-hidden="true"></i>' + label + '</span>';
+    }).join('');
   }
 
   function watchSize(canvas, redraw) {
@@ -524,5 +543,5 @@
     return { applySettings, dispose: watchSize(canvas, paint) };
   }
 
-  window.CtrlLabs = { mountHero, mountLab };
+  window.CtrlLabs = { mountHero, mountLab, drawPlot, legend, sample, trace, secondOrder };
 })();

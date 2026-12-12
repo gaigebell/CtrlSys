@@ -2,6 +2,8 @@
   const { chapters, exam } = window.CtrlCourse;
   const notes = window.CtrlLessonNotes;
   const { slides: slideExamples, applications } = window.CtrlExamples;
+  const assigned = window.CtrlAssigned;
+  const { markup: figure, placed: placedFigure, mount: mountFigures } = window.CtrlFigures;
   const { mountHero, mountLab } = window.CtrlLabs;
   const view = document.getElementById('view');
   const sidebar = document.getElementById('sidebar');
@@ -12,7 +14,9 @@
   const searchInput = document.getElementById('search-input');
   const searchResults = document.getElementById('search-results');
   const storageKey = 'ctrlsys-review-progress-v1';
-  const totalExercises = chapters.reduce((sum, chapter) => sum + chapter.exercises.length, 0);
+  const assignedFor = (chapter) => assigned[chapter.id] || [];
+  const totalAssigned = Object.values(assigned).flat().length;
+  const totalExercises = chapters.reduce((sum, chapter) => sum + chapter.exercises.length, totalAssigned);
   const byRoute = new Map(chapters.map((chapter) => ['ch-' + chapter.id, chapter]));
   const pad = (number) => String(number).padStart(2, '0');
   const toArray = (content) => Array.isArray(content) ? content : [content];
@@ -36,6 +40,7 @@
   const completed = (group, id) => progress[group].includes(String(id));
   let currentRoute;
   let disposeChart;
+  let disposeFigures;
   let currentLab;
   const progress = loadProgress();
   const learning = [
@@ -98,6 +103,10 @@
         href: fragment(chapter, 'app-' + application.id), title: application.title,
         location: name + ' · ' + application.field, terms: toArray(application.prompt).join(' '),
       })),
+      ...assignedFor(chapter).map((question) => ({
+        href: fragment(chapter, 'book-' + question.code), title: question.code + ' · ' + question.title,
+        location: name + ' · 教材习题', terms: toArray(question.prompt).join(' '),
+      })),
       ...chapter.exercises.map((question, i) => ({
         href: fragment(chapter, 'q-' + (i + 1)), title: question.title, location: name + ' · ' + question.type, terms: toArray(question.prompt).join(' '),
       })),
@@ -117,6 +126,7 @@
       '<span class="card-arrow" aria-hidden="true">↗</span></div>' +
       '<h3>' + chapter.title + '</h3><p>' + chapter.summary + '</p>' +
       '<div class="card-meta"><span>' + slideExamples[chapter.id].length + ' 道课件例题</span><span>' + chapter.exercises.length + ' 道练习</span>' +
+      (assignedFor(chapter).length ? '<span>' + assignedFor(chapter).length + ' 道教材题</span>' : '') +
       (completed('chapters', chapter.id) ? '<strong>已完成</strong>' : '') + '</div></a>';
   }
 
@@ -135,31 +145,34 @@
         stat.label + '</dt><dd>' + stat.value + '<small>' + stat.unit + '</small></dd></div>'
       ).join('') + '</dl>' +
       '<section id="chapters" aria-labelledby="chapters-heading"><div class="section-heading"><div><h2 id="chapters-heading">章节学习</h2>' +
-      '<p>回看课件例题，用交互实验检验直觉，再做章末题。</p></div><a href="#references" class="text-link">查看资料索引 <span aria-hidden="true">→</span></a></div>' +
+      '<p>回看课件例题，用交互实验检验直觉，再按原题号练习课件指定的教材题。</p></div><a href="#references" class="text-link">查看资料索引 <span aria-hidden="true">→</span></a></div>' +
       '<div class="chapter-grid">' + chapters.map(chapterCard).join('') + '</div></section>';
   }
 
-  function questionCard(question, index, group) {
-    const key = group + '-' + (index + 1);
-    return '<article class="question" data-question="' + key + '" data-type="' + question.type + '" id="q-' + (index + 1) + '" tabindex="-1">' +
-      '<div class="question-head"><div><span class="question-id">' + pad(index + 1) + '</span><span class="question-type">' + question.type + '</span>' +
+  function questionCard(question, index, group, chapter) {
+    const id = question.code ? 'book-' + question.code : 'q-' + (index + 1);
+    const key = question.code ? id : group + '-' + (index + 1);
+    return '<article class="question" data-question="' + key + '" data-type="' + question.type + '" id="' + id + '" tabindex="-1">' +
+      '<div class="question-head"><div><span class="question-id">' + (question.code || pad(index + 1)) + '</span><span class="question-type">' + question.type + '</span>' +
       (question.points ? '<span class="points">' + question.points + ' 分</span>' : '') +
       '<h3>' + question.title + '</h3></div><button type="button" class="button button-outline button-small question-done" ' +
       'data-done="' + key + '" aria-label="标记已做：' + question.title + '" aria-pressed="' + completed('questions', key) + '">' +
       (completed('questions', key) ? '✓ 已做' : '标记已做') + '</button></div>' +
+      (question.code ? assignedSources(question, chapter) : '') +
       '<div class="question-prompt">' + blocks(question.prompt) + '</div>' +
+      (figure(question.figure) || placedFigure(group, id)) +
       '<details class="answer"><summary><span class="answer-closed">展开参考答案</span><span class="answer-open">收起参考答案</span></summary>' +
-      '<div class="answer-body">' + ordered(question.steps) + '</div></details></article>';
+      '<div class="answer-body">' + ordered(question.steps) + (question.answerFigures || []).map(figure).join('') + '</div></details></article>';
   }
 
-  function practiceMarkup(questions, group, showFilters) {
+  function practiceMarkup(questions, group, showFilters, chapter) {
     const types = [...new Set(questions.map((question) => question.type))];
     return '<div class="practice" data-count="' + questions.length + '">' +
       '<div class="practice-tools">' +
       (showFilters ? '<div class="filters" aria-label="按题型筛选" role="group">' +
         ['全部', ...types].map((type, i) => '<button type="button" data-filter="' + type + '" aria-pressed="' + (i === 0) + '">' + type + '</button>').join('') +
         '</div>' : '') + '<span data-practice-count></span></div>' +
-      '<div class="question-list">' + questions.map((question, i) => questionCard(question, i, group)).join('') + '</div></div>';
+      '<div class="question-list">' + questions.map((question, i) => questionCard(question, i, group, chapter)).join('') + '</div></div>';
   }
 
   function callout(title, steps, kind = 'derivation') {
@@ -171,7 +184,8 @@
     const fromSlides = slideExamples[chapter.id].map((example, i) =>
       '<article class="worked-example slide-example" id="ppt-' + (i + 1) + '" tabindex="-1">' +
       '<p class="source-label">' + sourceMarkup(slidePath(chapter), 'PPT 第 ' + example.pages + ' 页', parseInt(example.pages, 10)) +
-      '</p><h3>' + example.title + '</h3>' + blocks(example.prompt) + callout('解题过程', example.steps, 'worked') + '</article>'
+      '</p><h3>' + example.title + '</h3>' + blocks(example.prompt) + placedFigure(chapter.id, 'ppt-' + (i + 1)) +
+      callout('解题过程', example.steps, 'worked') + '</article>'
     );
     return fromSlides.join('') + '<article class="worked-example supplemental-example">' +
       '<p class="source-label">变式例题</p><h3>' + chapter.example.title + '</h3>' +
@@ -192,6 +206,7 @@
       const source = application.source;
       return '<article class="application-card" id="app-' + application.id + '" tabindex="-1"><p class="source-label">' +
         application.field + '</p><h3>' + application.title + '</h3>' + blocks(application.prompt) +
+        placedFigure(chapter.id, 'app-' + application.id) +
         callout('展开解析', application.steps, 'application-answer') +
         (links.length ? '<div class="case-links">' + links.join('') + '</div>' : '') +
         (source ? '<p><a class="text-link" href="' + source.url + '">' + source.label + '</a></p>' : '') + '</article>';
@@ -204,7 +219,9 @@
     const previous = chapters[order - 1];
     const isCompleted = completed('chapters', chapter.id);
     const guidance = notes[chapter.id];
-    const sections = [['notes', '知识点'], ['example', '课件例题'], ['lab', '交互实验'], ['applications', '跨学科应用'], ['exercises', '章末练习']];
+    const textbook = assignedFor(chapter);
+    const sections = [['notes', '知识点'], ['example', '课件例题'], ['lab', '交互实验'], ['applications', '跨学科应用'],
+      ...(textbook.length ? [['textbook', '教材习题']] : []), ['exercises', '章末练习']];
     return '<header class="chapter-header"><div class="chapter-eyebrow"><span class="chapter-stamp tone-' + (chapter.id % 3) + '">' +
       pad(chapter.id) + '</span>第 ' + chapter.id + ' 章</div>' + titleMarkup(chapter.title) + '<p>' + chapter.summary + '</p>' +
       '<div class="topic-tags">' + chapter.keywords.map((word) => '<span>' + word + '</span>').join('') + '</div></header>' +
@@ -220,12 +237,16 @@
         return '<article class="lesson-topic" id="s-' + (i + 1) + '" tabindex="-1">' +
           '<p class="source-label">PPT ' + part.pages + ' 页</p><h3>' + part.title + '</h3>' +
           '<p class="lesson-context">' + commentary.context + '</p>' + blocks(part.content) +
+          placedFigure(chapter.id, 's-' + (i + 1)) +
           (commentary.title ? callout(commentary.title, commentary.steps) : '') + '</article>';
       }).join('') + '</section>' +
       '<section class="lesson-part" aria-labelledby="example"><h2 id="example" tabindex="-1">课件例题</h2>' +
       '<p class="section-description">题目沿用 PPT 的场景和条件。先写出第一步，再展开解题过程。</p>' + renderExamples(chapter) + '</section>' +
       '<section class="lesson-part" aria-labelledby="lab"><h2 id="lab" tabindex="-1">交互实验</h2><div class="lab" id="lab-mount"></div></section>' +
       '<section class="lesson-part" aria-labelledby="applications"><h2 id="applications" tabindex="-1">跨学科应用</h2>' + renderApplications(chapter) + '</section>' +
+      (textbook.length ? '<section class="lesson-part textbook-part" aria-labelledby="textbook">' +
+        '<h2 id="textbook" tabindex="-1">课件指定的教材习题</h2><p class="section-description">题意按中文版第十二版整理。题号和页码可直接对照教材。</p>' +
+        practiceMarkup(textbook, 'book', true, chapter) + '</section>' : '') +
       '<section class="lesson-part" aria-labelledby="exercises"><h2 id="exercises" tabindex="-1">章末练习</h2>' +
       '<p class="section-description">先独立作答，再展开参考答案核对推导。</p>' + practiceMarkup(chapter.exercises, 'ch' + chapter.id, true) + '</section>' +
       '<nav class="chapter-pagination" aria-label="切换章节">' +
@@ -255,6 +276,35 @@
     return '<a class="text-link" href="' + href + '">' + label + '</a>';
   }
 
+  function assignedSources(question, chapter) {
+    const pdfPages = question.book.map((page) => page + 23);
+    const labels = [
+      sourceMarkup('现代控制系统_十二_中文版.pdf', '教材第 ' + question.book.join('–') + ' 页 · PDF ' + pdfPages.join('–'),
+        pdfPages[0]),
+    ];
+    if (question.slide) {
+      const role = question.slideExample ? '往年 PPT 例题' : '往年 PPT';
+      labels.push(sourceMarkup(slidePath(chapter), role + '第 ' + question.slide + ' 页', question.slide));
+    }
+    if (question.supplement) {
+      labels.push(sourceMarkup(chapter.newer, '补充 PPT 第 ' + question.supplement + ' 页', question.supplement));
+    }
+    return '<ul class="textbook-sources" aria-label="题目出处">' + labels.map((label) => '<li>' + label + '</li>').join('') + '</ul>';
+  }
+
+  function textbookIndex() {
+    return '<section class="reference-card" aria-labelledby="ref-textbook"><h2 id="ref-textbook">课件指定的教材习题</h2>' +
+      '<p>共 ' + totalAssigned + ' 题，含补充课件列出的题目。点击题号查看题意、配图和折叠参考解答。</p>' +
+      '<dl class="textbook-index">' + chapters.map((chapter) => {
+        const questions = assignedFor(chapter);
+        const links = questions.map(({ code, title }) => '<a class="button button-outline button-small" href="' +
+          fragment(chapter, 'book-' + code) + '" aria-label="' + code + ' · ' + title + '">' + code + '</a>');
+        if (!links.length) links.push('<a class="text-link" href="' + fragment(chapter, 'exercises') + '">查看本章章末练习 →</a>');
+        return '<div><dt><a href="' + fragment(chapter, questions.length ? 'textbook' : 'exercises') +
+          '">第 ' + chapter.id + ' 章</a></dt><dd>' + links.join('') + '</dd></div>';
+      }).join('') + '</dl></section>';
+  }
+
   function renderReferences() {
     return '<header class="chapter-header">' + titleMarkup('资料索引') +
       '<p>按往年课件的原章号对照学习。下表使用 PDF 阅读器显示的页码，教材的纸面页码可能不同。</p></header>' +
@@ -272,6 +322,7 @@
       '<p>资料路径以本地 CtrlSys 目录为基准。课件例题在章节中附有原页码及重新整理的解法。</p>' +
       '<h3>延伸阅读</h3><p>Åström 与 Murray 的教材可对照巡航、运放、网络和多变量状态模型。' +
       ' <a class="text-link" href="https://fbswiki.org/wiki/index.php/FBS">Feedback Systems 第二版</a></p></section>' +
+      textbookIndex() +
       '<section class="reference-card" aria-labelledby="ref-exam"><h2 id="ref-exam">考试题型依据</h2>' +
       '<p>' + sourceMarkup('考场回忆 现代控制系统 2024秋.md', '《考场回忆 现代控制系统 2024秋》') +
       ' 记录了六道简答，以及电路写传递函数、弹簧写状态空间模型和第 11 章 24 分四小问。简答回忆涉及能控能观、反馈作用及第 11 章分析。</p>' +
@@ -316,6 +367,8 @@
     if (currentRoute !== route) {
       disposeChart?.();
       disposeChart = undefined;
+      disposeFigures?.();
+      disposeFigures = undefined;
       currentLab = undefined;
       currentRoute = route;
       if (chapter) {
@@ -340,6 +393,7 @@
         ],
         trust: false,
       });
+      if (chapter || route === 'exam') disposeFigures = mountFigures(view);
       document.title = title + ' · CtrlSys 复习实验室';
       document.getElementById('breadcrumb-current').textContent = title;
       for (const link of sidebar.querySelectorAll('[data-route]')) {
@@ -401,7 +455,7 @@
     const shown = matches.slice(0, 20);
     document.getElementById('search-status').textContent = terms.length
       ? (matches.length ? '找到 ' + matches.length + ' 项' + (matches.length > shown.length ? '，显示前 ' + shown.length + ' 项' : '') : '未找到相关内容')
-      : '输入章节名、概念或题目关键词。';
+      : '输入章节名、概念或教材题号。';
     searchResults.replaceChildren(...shown.map((item) => {
       const row = document.createElement('li');
       const link = document.createElement('a');
