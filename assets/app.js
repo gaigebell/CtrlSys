@@ -1,5 +1,7 @@
 (() => {
   const { chapters, exam } = window.CtrlCourse;
+  const notes = window.CtrlLessonNotes;
+  const { slides: slideExamples, applications } = window.CtrlExamples;
   const { mountHero, mountLab } = window.CtrlLabs;
   const view = document.getElementById('view');
   const sidebar = document.getElementById('sidebar');
@@ -16,8 +18,16 @@
   const toArray = (content) => Array.isArray(content) ? content : [content];
   const block = (value) => /^<(div|pre|ul|ol)\b/.test(value) ? value : '<p>' + value + '</p>';
   const blocks = (content) => toArray(content).map(block).join('');
-  const ordered = (steps) => '<ol class="solution-steps">' + steps.map((step) => '<li>' + block(step) + '</li>').join('') + '</ol>';
+  function ordered(steps) {
+    const items = [];
+    for (const step of steps) {
+      if (items.length && /^<(div|pre)\b/.test(step)) items[items.length - 1].push(step);
+      else items.push([step]);
+    }
+    return '<ol class="solution-steps">' + items.map((item) => '<li>' + blocks(item) + '</li>').join('') + '</ol>';
+  }
   const fragment = (chapter, part = '') => '#ch-' + chapter.id + (part ? '/' + part : '');
+  const slidePath = (chapter) => '现代控制系统PPT（ch）/第' + chapter.id + '章 ' + chapter.title + '.pdf';
   const plain = (value) => value.replace(/<\/?[a-z][^>]*>/gi, ' ').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
   const normalize = (value) => plain(value).normalize('NFKC').toLowerCase();
   const titleMarkup = (title) => '<h1 id="page-title" tabindex="-1">' + title + '</h1>';
@@ -26,6 +36,7 @@
   const completed = (group, id) => progress[group].includes(String(id));
   let currentRoute;
   let disposeChart;
+  let currentLab;
   const progress = loadProgress();
   const learning = [
     { label: '课件章节', value: chapters.length, unit: '章', icon: '▤', tone: 'indigo' },
@@ -76,7 +87,16 @@
     return [
       { href: fragment(chapter), title: chapter.title, location: name, terms: chapter.summary + ' ' + chapter.keywords.join(' ') },
       ...chapter.topics.map((topic, i) => ({
-        href: fragment(chapter, 's-' + (i + 1)), title: topic.title, location: name + ' · 知识点', terms: topic.content.join(' '),
+        href: fragment(chapter, 's-' + (i + 1)), title: topic.title, location: name + ' · 知识点',
+        terms: [notes[chapter.id].topics[i].context, notes[chapter.id].topics[i].title, ...topic.content].join(' '),
+      })),
+      ...slideExamples[chapter.id].map((example, i) => ({
+        href: fragment(chapter, 'ppt-' + (i + 1)), title: example.title,
+        location: name + ' · 课件例题', terms: toArray(example.prompt).join(' '),
+      })),
+      ...applications[chapter.id].map((application) => ({
+        href: fragment(chapter, 'app-' + application.id), title: application.title,
+        location: name + ' · ' + application.field, terms: toArray(application.prompt).join(' '),
       })),
       ...chapter.exercises.map((question, i) => ({
         href: fragment(chapter, 'q-' + (i + 1)), title: question.title, location: name + ' · ' + question.type, terms: toArray(question.prompt).join(' '),
@@ -96,7 +116,7 @@
       '<div class="chapter-card-top"><span class="chapter-stamp tone-' + (chapter.id % 3) + '">' + pad(chapter.id) + '</span>' +
       '<span class="card-arrow" aria-hidden="true">↗</span></div>' +
       '<h3>' + chapter.title + '</h3><p>' + chapter.summary + '</p>' +
-      '<div class="card-meta"><span>' + chapter.topics.length + ' 个知识单元</span><span>' + chapter.exercises.length + ' 道练习</span>' +
+      '<div class="card-meta"><span>' + slideExamples[chapter.id].length + ' 道课件例题</span><span>' + chapter.exercises.length + ' 道练习</span>' +
       (completed('chapters', chapter.id) ? '<strong>已完成</strong>' : '') + '</div></a>';
   }
 
@@ -115,7 +135,7 @@
         stat.label + '</dt><dd>' + stat.value + '<small>' + stat.unit + '</small></dd></div>'
       ).join('') + '</dl>' +
       '<section id="chapters" aria-labelledby="chapters-heading"><div class="section-heading"><div><h2 id="chapters-heading">章节学习</h2>' +
-      '<p>按课件顺序学习，课后用章末题和折叠答案自测。</p></div><a href="#references" class="text-link">查看资料索引 <span aria-hidden="true">→</span></a></div>' +
+      '<p>回看课件例题，用交互实验检验直觉，再做章末题。</p></div><a href="#references" class="text-link">查看资料索引 <span aria-hidden="true">→</span></a></div>' +
       '<div class="chapter-grid">' + chapters.map(chapterCard).join('') + '</div></section>';
   }
 
@@ -142,25 +162,70 @@
       '<div class="question-list">' + questions.map((question, i) => questionCard(question, i, group)).join('') + '</div></div>';
   }
 
+  function callout(title, steps, kind = 'derivation') {
+    return '<details class="study-callout ' + kind + '"><summary>' + title + '</summary><div class="callout-body">' +
+      ordered(steps) + '</div></details>';
+  }
+
+  function renderExamples(chapter) {
+    const fromSlides = slideExamples[chapter.id].map((example, i) =>
+      '<article class="worked-example slide-example" id="ppt-' + (i + 1) + '" tabindex="-1">' +
+      '<p class="source-label">' + sourceMarkup(slidePath(chapter), 'PPT 第 ' + example.pages + ' 页', parseInt(example.pages, 10)) +
+      '</p><h3>' + example.title + '</h3>' + blocks(example.prompt) + callout('解题过程', example.steps, 'worked') + '</article>'
+    );
+    return fromSlides.join('') + '<article class="worked-example supplemental-example">' +
+      '<p class="source-label">变式例题</p><h3>' + chapter.example.title + '</h3>' +
+      blocks(chapter.example.prompt) + callout('解题过程', chapter.example.steps, 'worked') + '</article>';
+  }
+
+  function renderApplications(chapter) {
+    return applications[chapter.id].map((application) => {
+      const links = [];
+      if (application.lab) {
+        links.push('<a class="button button-outline button-small" data-lab-link href="' +
+          fragment(chapter, 'lab/' + application.id) + '">用这组参数做实验 <span aria-hidden="true">→</span></a>');
+      }
+      if (application.next) {
+        links.push('<a class="text-link" href="#ch-' + application.next + '/app-cart">小车案例续篇 · 第 ' +
+          application.next + ' 章 <span aria-hidden="true">→</span></a>');
+      }
+      const source = application.source;
+      return '<article class="application-card" id="app-' + application.id + '" tabindex="-1"><p class="source-label">' +
+        application.field + '</p><h3>' + application.title + '</h3>' + blocks(application.prompt) +
+        callout('展开解析', application.steps, 'application-answer') +
+        (links.length ? '<div class="case-links">' + links.join('') + '</div>' : '') +
+        (source ? '<p><a class="text-link" href="' + source.url + '">' + source.label + '</a></p>' : '') + '</article>';
+    }).join('');
+  }
+
   function renderChapter(chapter) {
     const order = chapters.indexOf(chapter);
     const next = chapters[order + 1];
     const previous = chapters[order - 1];
     const isCompleted = completed('chapters', chapter.id);
+    const guidance = notes[chapter.id];
+    const sections = [['notes', '知识点'], ['example', '课件例题'], ['lab', '交互实验'], ['applications', '跨学科应用'], ['exercises', '章末练习']];
     return '<header class="chapter-header"><div class="chapter-eyebrow"><span class="chapter-stamp tone-' + (chapter.id % 3) + '">' +
       pad(chapter.id) + '</span>第 ' + chapter.id + ' 章</div>' + titleMarkup(chapter.title) + '<p>' + chapter.summary + '</p>' +
       '<div class="topic-tags">' + chapter.keywords.map((word) => '<span>' + word + '</span>').join('') + '</div></header>' +
-      '<div class="chapter-jump"><nav aria-label="本章内容">' + [['notes', '知识点'], ['example', '例题推导'], ['lab', '交互实验'], ['exercises', '章末练习']]
+      '<div class="chapter-jump"><nav aria-label="本章内容">' + sections
         .map(([part, label]) => '<a href="' + fragment(chapter, part) + '">' + label + '</a>').join('') + '</nav>' +
       '<button type="button" class="button button-outline button-small chapter-done" data-chapter-done="' + chapter.id +
       '" aria-pressed="' + isCompleted + '">' + (isCompleted ? '✓ 本章已完成' : '标记本章完成') + '</button></div>' +
       '<div class="lesson-layout"><div class="lesson-content">' +
       '<section class="reading" aria-labelledby="notes" id="lesson-notes"><h2 id="notes" tabindex="-1">知识点</h2>' +
-      chapter.topics.map((part, i) => '<article class="lesson-topic" id="s-' + (i + 1) + '" tabindex="-1">' +
-        '<p class="source-label">PPT ' + part.pages + ' 页</p><h3>' + part.title + '</h3>' + blocks(part.content) + '</article>').join('') + '</section>' +
-      '<section class="lesson-part" aria-labelledby="example"><h2 id="example" tabindex="-1">例题推导</h2><div class="worked-example"><h3>' +
-      chapter.example.title + '</h3>' + blocks(chapter.example.prompt) + ordered(chapter.example.steps) + '</div></section>' +
+      '<p class="lesson-lead">' + guidance.intro + '</p>' +
+      chapter.topics.map((part, i) => {
+        const commentary = guidance.topics[i];
+        return '<article class="lesson-topic" id="s-' + (i + 1) + '" tabindex="-1">' +
+          '<p class="source-label">PPT ' + part.pages + ' 页</p><h3>' + part.title + '</h3>' +
+          '<p class="lesson-context">' + commentary.context + '</p>' + blocks(part.content) +
+          (commentary.title ? callout(commentary.title, commentary.steps) : '') + '</article>';
+      }).join('') + '</section>' +
+      '<section class="lesson-part" aria-labelledby="example"><h2 id="example" tabindex="-1">课件例题</h2>' +
+      '<p class="section-description">题目沿用 PPT 的场景和条件。先写出第一步，再展开解题过程。</p>' + renderExamples(chapter) + '</section>' +
       '<section class="lesson-part" aria-labelledby="lab"><h2 id="lab" tabindex="-1">交互实验</h2><div class="lab" id="lab-mount"></div></section>' +
+      '<section class="lesson-part" aria-labelledby="applications"><h2 id="applications" tabindex="-1">跨学科应用</h2>' + renderApplications(chapter) + '</section>' +
       '<section class="lesson-part" aria-labelledby="exercises"><h2 id="exercises" tabindex="-1">章末练习</h2>' +
       '<p class="section-description">先独立作答，再展开参考答案核对推导。</p>' + practiceMarkup(chapter.exercises, 'ch' + chapter.id, true) + '</section>' +
       '<nav class="chapter-pagination" aria-label="切换章节">' +
@@ -168,7 +233,9 @@
       action(next ? '第 ' + next.id + ' 章 →' : '模拟试卷 →', next ? fragment(next) : '#exam') + '</nav></div>' +
       '<aside class="topic-index" aria-label="本章目录"><h2>本章目录</h2><ol>' +
       chapter.topics.map((part, i) => '<li><a href="' + fragment(chapter, 's-' + (i + 1)) + '">' + part.title + '</a></li>').join('') +
-      '</ol><a class="text-link" href="#references">对应资料与页码 →</a></aside></div>';
+      '</ol><ul class="topic-index-sections">' + sections.slice(1).map(([part, label]) =>
+        '<li><a href="' + fragment(chapter, part) + '">' + label + '</a></li>'
+      ).join('') + '</ul><a class="text-link" href="#references">对应资料与页码 →</a></aside></div>';
   }
 
   function renderExam() {
@@ -189,7 +256,6 @@
   }
 
   function renderReferences() {
-    const slides = new Map(chapters.map((chapter) => [chapter.id, '第' + chapter.id + '章 ' + chapter.title + '.pdf']));
     return '<header class="chapter-header">' + titleMarkup('资料索引') +
       '<p>按往年课件的原章号对照学习。下表使用 PDF 阅读器显示的页码，教材的纸面页码可能不同。</p></header>' +
       '<section class="reference-card" aria-labelledby="ref-course"><h2 id="ref-course">课件与教材</h2>' +
@@ -197,17 +263,19 @@
       '<div class="table-wrap"><table><thead><tr><th scope="col">章节</th><th scope="col">往年课件（PDF）</th>' +
       '<th scope="col">中文版教材</th><th scope="col">英文版习题解答</th></tr></thead><tbody>' +
       chapters.map((chapter) => '<tr><th scope="row"><a href="' + fragment(chapter) + '">第 ' + chapter.id + ' 章</a></th><td>' +
-        sourceMarkup('现代控制系统PPT（ch）/' + slides.get(chapter.id), slides.get(chapter.id), 1) + '</td><td>' +
+        sourceMarkup(slidePath(chapter), slidePath(chapter).split('/').pop(), 1) + '</td><td>' +
         sourceMarkup('现代控制系统_十二_中文版.pdf', chapter.book.join('–') + ' 页', chapter.book[0]) + '</td><td>' +
         sourceMarkup('现代控制系统第十二版答案（英文版）.pdf', '第 ' + chapter.solutions + ' 页起', chapter.solutions) + '</td></tr>'
       ).join('') + '</tbody></table></div>' +
       '<h3>当前课程的补充课件</h3><ul class="source-list">' + chapters.filter((chapter) => chapter.newer)
         .map((chapter) => '<li>' + sourceMarkup(chapter.newer, chapter.newer, 1) + '</li>').join('') + '</ul>' +
-      '<p>资料路径以本地 CtrlSys 目录为基准。网页版发布原创新编讲义与练习。</p></section>' +
+      '<p>资料路径以本地 CtrlSys 目录为基准。课件例题在章节中附有原页码及重新整理的解法。</p>' +
+      '<h3>延伸阅读</h3><p>Åström 与 Murray 的教材可对照巡航、运放、网络和多变量状态模型。' +
+      ' <a class="text-link" href="https://fbswiki.org/wiki/index.php/FBS">Feedback Systems 第二版</a></p></section>' +
       '<section class="reference-card" aria-labelledby="ref-exam"><h2 id="ref-exam">考试题型依据</h2>' +
       '<p>' + sourceMarkup('考场回忆 现代控制系统 2024秋.md', '《考场回忆 现代控制系统 2024秋》') +
       ' 记录了六道简答，以及电路写传递函数、弹簧写状态空间模型和第 11 章 24 分四小问。简答回忆涉及能控能观、反馈作用及第 11 章分析。</p>' +
-      '<p>该回忆是单次考试的片段。作者记得第 5 章当年较少涉及，本站仍按该章完整范围安排学习和练习。模拟卷、例题和章末习题均为按资料主题和题型编写的练习。</p>' +
+      '<p>该回忆是单次考试的片段。作者记得第 5 章当年较少涉及，本站仍按该章完整范围安排学习和练习。模拟卷和章末习题按资料主题和题型编写。</p>' +
       action('打开模拟试卷 →', '#exam', 'outline') + '</section>';
   }
 
@@ -242,18 +310,20 @@
 
   function renderRoute(focus = true) {
     if (location.hash === '#main' && currentRoute) return;
-    const [candidate, part] = location.hash.slice(1).split('/');
+    const [candidate, part, preset] = location.hash.slice(1).split('/');
     const route = (Object.hasOwn(titles, candidate) || byRoute.has(candidate)) ? candidate : 'home';
     const chapter = byRoute.get(route);
     if (currentRoute !== route) {
       disposeChart?.();
       disposeChart = undefined;
+      currentLab = undefined;
       currentRoute = route;
       if (chapter) {
         progress.recent = chapter.id;
         saveProgress();
         view.innerHTML = renderChapter(chapter);
-        disposeChart = mountLab(document.getElementById('lab-mount'), chapter.id);
+        currentLab = mountLab(document.getElementById('lab-mount'), chapter.id);
+        disposeChart = currentLab.dispose;
       } else if (route === 'exam') {
         view.innerHTML = renderExam();
       } else if (route === 'references') {
@@ -263,6 +333,13 @@
         disposeChart = mountHero(document.getElementById('hero-plot'));
       }
       const title = chapter?.title || titles[route];
+      window.renderMathInElement?.(view, {
+        delimiters: [
+          { left: '\\[', right: '\\]', display: true },
+          { left: '$', right: '$', display: false },
+        ],
+        trust: false,
+      });
       document.title = title + ' · CtrlSys 复习实验室';
       document.getElementById('breadcrumb-current').textContent = title;
       for (const link of sidebar.querySelectorAll('[data-route]')) {
@@ -272,11 +349,21 @@
       for (const list of view.querySelectorAll('.practice')) updatePracticeCount(list);
       updateProgress();
     }
+    if (chapter && part === 'lab' && preset) {
+      const application = applications[chapter.id].find((item) => item.id === preset);
+      if (application?.lab) currentLab.applySettings(application.lab, application.title);
+    }
     toggleMenu(false);
     requestAnimationFrame(() => scrollToPart(part, focus));
   }
 
   view.addEventListener('click', (event) => {
+    const labLink = event.target.closest('[data-lab-link]');
+    if (labLink?.hash === location.hash) {
+      event.preventDefault();
+      renderRoute();
+      return;
+    }
     const button = event.target.closest('button');
     if (!button) return;
     if (button.dataset.filter) {

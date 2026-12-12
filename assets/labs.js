@@ -1,4 +1,5 @@
 (() => {
+  const tex = String.raw;
   const colors = {
     violet: '#584fd2',
     teal: '#007d87',
@@ -88,11 +89,17 @@
       [-(u + v) / 2 - 1, -(u - v) * Math.sqrt(3) / 2]];
   }
 
+  function cascadePoles(gain) {
+    const real = Math.cbrt(-gain);
+    const imaginary = real * Math.sqrt(3) / 2;
+    return [[real - 1, 0], [-1 - real / 2, imaginary], [-1 - real / 2, -imaginary]];
+  }
+
   const labs = {
     1: {
       title: '恒温箱的扰动实验',
       instructions: '在第 5 秒打开箱门。调节反馈增益和热量损失，比较两种控制下的温度。',
-      model: '以环境温度为零、目标温升为 1。对象满足 τẋ = −x + u + d，τ = 2 s。开环 u = 1，闭环 u = 1 + K(1−x)。',
+      model: tex`以环境温度为零、目标温升为 1。对象满足 $\tau\dot x=-x+u+d$，$\tau=2\,\mathrm s$。开环 $u=1$，闭环 $u=1+K(1-x)$。`,
       controls: [range('gain', '反馈增益 K', 0, 8, 0.5, 3), range('loss', '开门后的热量损失', 0, 0.9, 0.05, 0.6)],
       compute({ gain, loss }) {
         const end = 12;
@@ -112,7 +119,7 @@
     2: {
       title: '串联 RLC 的阶跃实验',
       instructions: '拖动电阻、电感和电容。观察变化的自然频率、阻尼比和电容电压。',
-      model: '电源电压输入，电容电压输出。G(s) = 1/(LCs² + RCs + 1)。同一标准二阶形式也可来自质量—弹簧—阻尼器。',
+      model: '电源电压输入，电容电压输出。$G(s)=1/(LCs^2+RCs+1)$。同一标准二阶形式也可来自质量—弹簧—阻尼器。',
       controls: [range('r', '电阻 R', 0.2, 8, 0.1, 1.1, 'Ω'), range('l', '电感 L', 0.4, 2, 0.1, 1, 'H'),
         range('c', '电容 C', 0.2, 1, 0.1, 0.5, 'F')],
       compute({ r, l, c }) {
@@ -129,7 +136,7 @@
     3: {
       title: '初值与状态轨迹',
       instructions: '设置初始位置和速度，再移动观察时刻。观察同一 A 下，初始状态如何改变相轨迹。',
-      model: '自由运动 ẋ₁ = x₂，ẋ₂ = −x₁−2ζx₂。横轴为位置，纵轴为速度；实心点表示所选时刻。',
+      model: tex`自由运动 $\dot x_1=x_2$，$\dot x_2=-x_1-2\zeta x_2$。横轴为位置，纵轴为速度，实心点表示所选时刻。`,
       controls: [range('position', '初始位置 x₁(0)', -2, 2, 0.1, 1.5), range('velocity', '初始速度 x₂(0)', -2, 2, 0.1, 0),
         range('damping', '阻尼比 ζ', 0, 1.8, 0.05, 0.25), range('time', '观察时刻', 0, 12, 0.1, 2, 's')],
       compute({ position, velocity, damping, time }) {
@@ -149,7 +156,7 @@
     4: {
       title: '灵敏度与互补灵敏度',
       instructions: '调节回路增益 K，并选定一个观测频率。比较低频扰动通道和高频测量噪声通道。',
-      model: '单位负反馈 L(jω) = K/(1+jωτ)，输出扰动通道 S = 1/(1+L)，测量噪声通道 −T = −L/(1+L)。图中比较幅值。',
+      model: tex`单位负反馈 $L(j\omega)=K/(1+j\omega\tau)$，输出扰动通道 $S=1/(1+L)$，测量噪声通道 $-T=-L/(1+L)$。图中比较幅值。`,
       controls: [range('gain', '低频增益 K', 0.5, 20, 0.5, 9), range('tau', '对象时间常数 τ', 0.3, 3, 0.1, 1, 's'),
         range('logFrequency', '观测频率 ω', -2, 2, 0.05, 0)],
       display: { logFrequency: (value) => fixed(10 ** value, 3) + ' rad/s' },
@@ -178,7 +185,7 @@
     5: {
       title: '二阶系统的性能参数',
       instructions: '先改变阻尼与自然频率，再添加极点或零点。注意右半平面零点带来的初始反向运动。',
-      model: '基准模型的直流增益为 1。附加极点因子为 1/(1+s/(5ωₙ))，附加零点因子为 1±s/(2ωₙ)。',
+      model: tex`基准模型的直流增益为 1。附加极点因子为 $1/(1+s/(5\omega_n))$，附加零点因子为 $1\pm s/(2\omega_n)$。`,
       controls: [range('damping', '阻尼比 ζ', 0, 1.8, 0.05, 0.45), range('frequency', '自然频率 ωₙ', 0.6, 4, 0.1, 2, 'rad/s'),
         { key: 'addition', label: '附加动态', value: 'none', choices: [['none', '标准二阶'], ['pole', '快速实极点'],
           ['left', '左半平面零点'], ['right', '右半平面零点']] }],
@@ -215,17 +222,27 @@
     },
     6: {
       title: '劳斯表与极点穿越虚轴',
-      instructions: '滑动 K，观察极点、劳斯首列和稳定性。用边界按钮查看原点根与全零行。',
-      model: '闭环特征式 p(s) = s³ + 3s² + 2s + K。标记的实部边界用于比较相对稳定性。',
-      controls: [range('gain', '闭环参数 K', -3, 12, 0.1, 3), range('margin', '要求的实部裕量 α', 0, 0.8, 0.05, 0)],
-      presets: [{ label: 'K = 0', values: { gain: 0 } }, { label: 'K = 6', values: { gain: 6 } }],
-      compute({ gain, margin }) {
-        const roots = cubicPoles(gain);
+      instructions: '切换特征式、滑动 K，观察极点和劳斯首列。用边界按钮查看原点根与全零行。',
+      model: tex`基础模型用 $p(s)=s^3+3s^2+2s+K$，三重惯性模型用 $p(s)=(s+1)^3+K$。实部边界 $-\alpha$ 用于比较相对稳定性。`,
+      controls: [
+        { key: 'model', label: '闭环模型', value: 'basic', choices: [['basic', '基础三阶模型'], ['cascade', '小车 · 三重惯性']] },
+        range('gain', '闭环参数 K', -3, 12, 0.1, 3), range('margin', '要求的实部裕量 α', 0, 0.8, 0.05, 0),
+      ],
+      presets: [
+        { label: '基础 K = 0', values: { model: 'basic', gain: 0 } },
+        { label: '基础 K = 6', values: { model: 'basic', gain: 6 } },
+        { label: '小车 K = 8', values: { model: 'cascade', gain: 8 } },
+      ],
+      compute({ model, gain, margin }) {
+        const cascade = model === 'cascade';
+        const roots = cascade ? cascadePoles(gain) : cubicPoles(gain);
+        const linear = cascade ? 3 : 2;
+        const constant = cascade ? 1 + gain : gain;
         const maxReal = Math.max(...roots.map((root) => root[0]));
         const right = roots.filter((root) => root[0] > 1e-8).length;
-        let routh = ['1', '3', fixed((6 - gain) / 3), fixed(gain)].join('，');
-        if (gain === 6) routh = 's¹ 行全零，辅助式 3s² + 6';
-        if (gain === 0) routh = '常数项为零，先提出原点因子 s';
+        let routh = ['1', '3', fixed((3 * linear - constant) / 3), fixed(constant)].join('，');
+        if (constant === 3 * linear) routh = 's¹ 行全零，辅助式 3s² + ' + constant;
+        if (constant === 0) routh = '常数项为零，先提出原点因子 s';
         const stability = right ? right + ' 个右半平面根' : Math.abs(maxReal) < 1e-8 ? '虚轴上有零实部根' : '渐近稳定';
         return {
           plot: {
@@ -241,17 +258,19 @@
     11: {
       title: '状态反馈与观测器的分离设计',
       instructions: '独立调节两组极点。比较实际位置、估计位置和误差，观察初始估计偏差怎样影响瞬态。',
-      model: '对象 ẍ₁=u，只测量位置。控制极点为 −a、−2a，观测极点为 −b、−2b。初始 x=[1,0]ᵀ，观测器初速度取 0。',
-      controls: [range('a', '反馈极点尺度 a', 0.4, 2.5, 0.1, 1),
+      model: tex`对象 $\ddot x_1=-c\dot x_1+u$，只测位置。控制极点为 $-a,-2a$，观测极点为 $-b,-2b$。初始 $x=[1,0]^\top$，估计初速度为零。`,
+      controls: [{ key: 'drag', label: '对象阻尼 c', value: '0', choices: [['0', '无阻尼双积分器'], ['1', '带黏性阻尼的小车']] },
+        range('a', '反馈极点尺度 a', 0.4, 2.5, 0.1, 1),
         range('b', '观测器极点尺度 b', 0.5, 6, 0.1, 3), range('estimate', '初始位置估计 x̂₁(0)', -0.5, 1.5, 0.1, 0)],
-      compute({ a, b, estimate }) {
+      compute({ drag, a, b, estimate }) {
+        const damping = Number(drag);
         const k1 = 2 * a ** 2;
-        const k2 = 3 * a;
-        const l1 = 3 * b;
-        const l2 = 2 * b ** 2;
+        const k2 = 3 * a - damping;
+        const l1 = 3 * b - damping;
+        const l2 = 2 * b ** 2 - damping * l1;
         const end = 10;
         const states = trajectory([1, 0, 1 - estimate, 0], end, ([x, v, e1, e2]) => [
-          v, -k1 * x - k2 * v + k1 * e1 + k2 * e2, e2 - l1 * e1, -l2 * e1,
+          v, -k1 * x - (damping + k2) * v + k1 * e1 + k2 * e2, e2 - l1 * e1, -l2 * e1 - damping * e2,
         ]);
         const times = (evaluate) => states.map((state, i) => [end * i / (states.length - 1), evaluate(state)]);
         const series = [trace('实际 x₁', colors.violet, times(([x]) => x)), trace('估计 x̂₁', colors.teal, times(([x, , e]) => x - e)),
@@ -441,7 +460,7 @@
         '" max="' + field.max + '" step="' + field.step + '" value="' + field.value + '"></label>';
     };
     element.innerHTML =
-      '<div class="lab-intro"><h3>' + lab.title + '</h3><p>' + lab.instructions + '</p></div>' +
+      '<div class="lab-intro"><h3>' + lab.title + '</h3><p>' + lab.instructions + '</p><p class="lab-scenario" hidden></p></div>' +
       '<div class="lab-layout"><figure class="lab-chart"><canvas role="img" aria-label="' + lab.title +
       '曲线图"></canvas><figcaption class="plot-legend"></figcaption></figure>' +
       '<div class="lab-panel"><div class="lab-inputs">' + lab.controls.map(controlMarkup).join('') +
@@ -452,6 +471,7 @@
     const canvas = element.querySelector('canvas');
     const stats = element.querySelector('.lab-stats');
     const labels = element.querySelector('.plot-legend');
+    const scenario = element.querySelector('.lab-scenario');
     let plot;
     const paint = () => drawPlot(canvas, plot);
 
@@ -479,21 +499,29 @@
       paint();
     }
 
+    function applySettings(settings = {}, title = '') {
+      for (const field of lab.controls) element.querySelector('#lab-' + field.key).value = settings[field.key] ?? field.value;
+      scenario.textContent = title ? '当前场景 · ' + title : '';
+      scenario.hidden = !title;
+      update();
+    }
+
     element.addEventListener('input', update);
     element.addEventListener('click', (event) => {
       const button = event.target.closest('button');
       if (!button) return;
       if (button.hasAttribute('data-reset')) {
-        for (const field of lab.controls) element.querySelector('#lab-' + field.key).value = field.value;
+        applySettings();
       } else if (button.dataset.preset !== undefined) {
         for (const [key, value] of Object.entries(lab.presets[Number(button.dataset.preset)].values)) {
           element.querySelector('#lab-' + key).value = value;
         }
+        scenario.hidden = true;
+        update();
       }
-      update();
     });
     update();
-    return watchSize(canvas, paint);
+    return { applySettings, dispose: watchSize(canvas, paint) };
   }
 
   window.CtrlLabs = { mountHero, mountLab };
