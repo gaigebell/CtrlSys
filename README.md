@@ -13,7 +13,8 @@
 - `assets/course.js` 保存中文讲义、对应页码、例题、章末练习和模拟卷。
 - `assets/lesson-notes.js` 保存知识点的背景与折叠推导，`assets/examples.js` 保存 PPT 例题、跨学科案例和实验预设。用 `$…$` 写行内公式，用 ``equation(String.raw`…`)`` 写独立公式块。行内不等式可写成 `\lt` 或 `\gt`。
 - `assets/assigned.js` 保存课件所列的 33 道第十二版教材题的题意、书页、课件页和重算的解答。教材 PDF 显示页为纸面页加 23。
-- `assets/study-figures.js` 保存框图、电路及机械示意图、带图例的习题曲线和应用插图。`assets/labs.js` 提供曲线、相图和极点图共用的绘图函数。
+- `assets/study-figures.js` 提供框图、配图和曲线的绘制接口。`assets/model-figures.js` 将模型图和函数曲线放进对应的知识点、例题、应用和习题。
+- `assets/labs.js` 计算实验轨迹与实时指标。`assets/model-motion.js` 用同一组计算结果驱动动画和时间标记，并绘制三维相轨迹与稳定曲面。
 - GitHub Pages 使用 `main` 分支的 `/(root)`。更新推送后由 GitHub 构建和发布。
 
 公式排版使用本地捆绑的 [KaTeX 0.19.1](https://github.com/KaTeX/KaTeX/releases/tag/v0.19.1)，授权声明见 `assets/vendor/katex/LICENSE`。

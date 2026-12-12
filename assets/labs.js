@@ -126,11 +126,11 @@
         const damping = r / 2 * Math.sqrt(c / l);
         const frequency = 1 / Math.sqrt(l * c);
         const end = 16;
-        const series = [reference(end), trace('电容电压', colors.violet,
-          sample(0, end, (t) => secondOrder(t, damping, frequency)[0]))];
+        const response = sample(0, end, (t) => secondOrder(t, damping, frequency));
+        const series = [reference(end), trace('电容电压', colors.violet, response.map(([t, [v]]) => [t, v]))];
         return { plot: timePlot(series, 0, end, 0, 2, '电压 (V)'), stats: [
           ['自然频率 ωₙ', fixed(frequency) + ' rad/s'], ['阻尼比 ζ', fixed(damping)], ['极点', secondOrderPoles(damping, frequency)],
-        ] };
+        ], scene: { current: response.map(([t, [, derivative]]) => [t, c * derivative]) } };
       },
     },
     3: {
@@ -150,6 +150,7 @@
           },
           stats: [['观察位置 x₁', fixed(selected[0])], ['观察速度 x₂', fixed(selected[1])],
             ['A 的特征值', secondOrderPoles(damping, 1)]],
+          scene: { states, selected },
         };
       },
     },
@@ -164,9 +165,10 @@
         const sensitivity = (logW) => {
           const wTau = (10 ** logW) * tau;
           const common = Math.hypot(1 + gain, wTau);
-          return [Math.hypot(1, wTau) / common, gain / common];
+          return [Math.hypot(1, wTau) / common, gain / common, wTau];
         };
-        const [s, t] = sensitivity(logFrequency);
+        const [s, t, wTau] = sensitivity(logFrequency);
+        const denominatorPhase = Math.atan2(wTau, 1 + gain);
         const db = (value) => 20 * Math.log10(value);
         return {
           plot: {
@@ -179,6 +181,7 @@
           },
           stats: [['|S(jω)|', fixed(db(s), 1) + ' dB'], ['|T(jω)|', fixed(db(t), 1) + ' dB'],
             ['|S(0)|', fixed(1 / (1 + gain), 3)]],
+          scene: { s, t, outputPhase: Math.atan(wTau) - denominatorPhase, noisePhase: Math.PI - denominatorPhase },
         };
       },
     },
@@ -252,6 +255,7 @@
           },
           stats: [['稳定性', stability], ['劳斯首列', routh],
             ['最大实部 / 裕量要求', fixed(maxReal, 3) + ' / ' + (maxReal < -margin - 1e-8 ? '满足' : '未满足')]],
+          scene: { dominant: roots.reduce((first, next) => next[0] > first[0] ? next : first) },
         };
       },
     },
@@ -435,6 +439,23 @@
         ctx.stroke();
       }
     }
+    if (spec.cursor) {
+      const { x, points } = spec.cursor;
+      const sx = screenX(x);
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      line(sx, top, sx, bottom, ink);
+      ctx.setLineDash([]);
+      for (const [value, color] of points) {
+        ctx.beginPath();
+        ctx.arc(sx, screenY(value), 4.6, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 
@@ -467,6 +488,8 @@
 
   function mountLab(element, id) {
     const lab = labs[id];
+    const motion = window.CtrlMotion;
+    const drivenKey = motion?.drivenKey(id);
     const controlMarkup = (field) => {
       const inputId = 'lab-' + field.key;
       if (field.choices) {
@@ -478,21 +501,26 @@
         '<output for="' + inputId + '"></output></span><input id="' + inputId + '" type="range" min="' + field.min +
         '" max="' + field.max + '" step="' + field.step + '" value="' + field.value + '"></label>';
     };
+    const drivenField = lab.controls.find((field) => field.key === drivenKey);
     element.innerHTML =
       '<div class="lab-intro"><h3>' + lab.title + '</h3><p>' + lab.instructions + '</p><p class="lab-scenario" hidden></p></div>' +
       '<div class="lab-layout"><figure class="lab-chart"><canvas role="img" aria-label="' + lab.title +
       '曲线图"></canvas><figcaption class="plot-legend"></figcaption></figure>' +
-      '<div class="lab-panel"><div class="lab-inputs">' + lab.controls.map(controlMarkup).join('') +
+      '<div class="lab-panel"><div class="lab-inputs">' + lab.controls.filter((field) => field !== drivenField).map(controlMarkup).join('') +
       '</div><div class="lab-actions">' + (lab.presets || []).map((preset, i) =>
         '<button class="button button-outline button-small" type="button" data-preset="' + i + '">' + preset.label + '</button>'
       ).join('') + '<button class="button button-outline button-small" type="button" data-reset>重置参数</button></div></div></div>' +
+      (motion?.markup(id, drivenField ? controlMarkup(drivenField) : '') || '') +
       '<dl class="lab-stats"></dl><p class="lab-model">' + lab.model + '</p>';
     const canvas = element.querySelector('canvas');
     const stats = element.querySelector('.lab-stats');
     const labels = element.querySelector('.plot-legend');
     const scenario = element.querySelector('.lab-scenario');
     let plot;
-    const paint = () => drawPlot(canvas, plot);
+    const paint = () => {
+      if (plot) drawPlot(canvas, { ...plot, cursor: playback?.cursor() });
+    };
+    const playback = motion?.mount(element.querySelector('[data-lab-motion]'), id, update, paint);
 
     function update() {
       const values = {};
@@ -515,23 +543,26 @@
       stats.innerHTML = result.stats.map(([name, value]) =>
         '<div><dt>' + name + '</dt><dd>' + value + '</dd></div>').join('');
       canvas.setAttribute('aria-label', lab.title + '曲线图。' + result.stats.map((item) => item.join(' ')).join('。'));
+      playback?.update(result, values);
       paint();
     }
 
     function applySettings(settings = {}, title = '') {
+      playback?.reset();
       for (const field of lab.controls) element.querySelector('#lab-' + field.key).value = settings[field.key] ?? field.value;
       scenario.textContent = title ? '当前场景 · ' + title : '';
       scenario.hidden = !title;
       update();
     }
 
-    element.addEventListener('input', update);
+    element.querySelector('.lab-inputs').addEventListener('input', update);
     element.addEventListener('click', (event) => {
       const button = event.target.closest('button');
       if (!button) return;
       if (button.hasAttribute('data-reset')) {
         applySettings();
       } else if (button.dataset.preset !== undefined) {
+        playback?.pause();
         for (const [key, value] of Object.entries(lab.presets[Number(button.dataset.preset)].values)) {
           element.querySelector('#lab-' + key).value = value;
         }
@@ -540,7 +571,11 @@
       }
     });
     update();
-    return { applySettings, dispose: watchSize(canvas, paint) };
+    const disposePlot = watchSize(canvas, paint);
+    return { applySettings, dispose: () => {
+      disposePlot();
+      playback?.dispose();
+    } };
   }
 
   window.CtrlLabs = { mountHero, mountLab, drawPlot, legend, sample, trace, secondOrder };

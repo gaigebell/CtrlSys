@@ -4,6 +4,7 @@
   const { slides: slideExamples, applications } = window.CtrlExamples;
   const assigned = window.CtrlAssigned;
   const figures = window.CtrlFigures;
+  const motion = window.CtrlMotion;
   const figure = (id) => figures?.markup(id) || '';
   const placedFigure = (chapter, part) => figures?.placed(chapter, part) || '';
   const { mountHero, mountLab } = window.CtrlLabs;
@@ -43,6 +44,7 @@
   let currentRoute;
   let disposeChart;
   let disposeFigures;
+  let disposeSurface;
   let currentLab;
   const progress = loadProgress();
   const learning = [
@@ -97,6 +99,10 @@
         href: fragment(chapter, 's-' + (i + 1)), title: topic.title, location: name + ' · 知识点',
         terms: [notes[chapter.id].topics[i].context, notes[chapter.id].topics[i].title, ...topic.content].join(' '),
       })),
+      ...(chapter.id === 6 ? [{
+        href: fragment(chapter, 'stability-surface'), title: '课件例 6.13 · 三维稳定曲面',
+        location: name + ' · 可旋转图解', terms: '3D Routh 劳斯判据 系统增益 参数空间',
+      }] : []),
       ...slideExamples[chapter.id].map((example, i) => ({
         href: fragment(chapter, 'ppt-' + (i + 1)), title: example.title,
         location: name + ' · 课件例题', terms: toArray(example.prompt).join(' '),
@@ -137,7 +143,7 @@
     const first = recent || chapters.find((chapter) => !completed('chapters', chapter.id)) || chapters[0];
     return '<section class="hero" aria-labelledby="page-title"><div class="hero-copy">' +
       '<p class="hero-label"><span aria-hidden="true"></span>现代控制系统 · 交互式复习</p>' + titleMarkup('从系统建模<br>到状态反馈') +
-      '<p class="hero-description">读懂推导，拖动参数看响应，再用考场题型检验掌握程度。</p>' +
+      '<p class="hero-description">从图解读懂模型，播放实验看状态如何变化，再用考场题型检验掌握程度。</p>' +
       '<div class="hero-actions">' + action((recent ? '继续学习' : '开始学习') + ' <span aria-hidden="true">→</span>', fragment(first), 'hero') +
       action('查看模拟卷', '#exam', 'hero-secondary') + '</div></div>' +
       '<figure class="hero-plot" id="hero-plot"><div class="hero-plot-title"><strong>二阶系统阶跃响应</strong><span>ζ = 0.36</span></div>' +
@@ -154,6 +160,9 @@
   function questionCard(question, index, group, chapter) {
     const id = question.code ? 'book-' + question.code : 'q-' + (index + 1);
     const key = question.code ? id : group + '-' + (index + 1);
+    const mainFigure = figure(question.figure) || placedFigure(group, id);
+    const solutionFigures = (question.answerFigures || []).map(figure).join('') +
+      (question.code ? placedFigure(chapter.id, id) : mainFigure ? '' : placedFigure(chapter?.id || group, 'review-' + (index + 1)));
     return '<article class="question" data-question="' + key + '" data-type="' + question.type + '" id="' + id + '" tabindex="-1">' +
       '<div class="question-head"><div><span class="question-id">' + (question.code || pad(index + 1)) + '</span><span class="question-type">' + question.type + '</span>' +
       (question.points ? '<span class="points">' + question.points + ' 分</span>' : '') +
@@ -162,9 +171,9 @@
       (completed('questions', key) ? '✓ 已做' : '标记已做') + '</button></div>' +
       (question.code ? assignedSources(question, chapter) : '') +
       '<div class="question-prompt">' + blocks(question.prompt) + '</div>' +
-      (figure(question.figure) || placedFigure(group, id)) +
+      mainFigure +
       '<details class="answer"><summary><span class="answer-closed">展开参考答案</span><span class="answer-open">收起参考答案</span></summary>' +
-      '<div class="answer-body">' + ordered(question.steps) + (question.answerFigures || []).map(figure).join('') + '</div></details></article>';
+      '<div class="answer-body">' + ordered(question.steps) + solutionFigures + '</div></details></article>';
   }
 
   function practiceMarkup(questions, group, showFilters, chapter) {
@@ -191,7 +200,7 @@
     );
     return fromSlides.join('') + '<article class="worked-example supplemental-example">' +
       '<p class="source-label">变式例题</p><h3>' + chapter.example.title + '</h3>' +
-      blocks(chapter.example.prompt) + callout('解题过程', chapter.example.steps, 'worked') + '</article>';
+      blocks(chapter.example.prompt) + placedFigure(chapter.id, 'variant') + callout('解题过程', chapter.example.steps, 'worked') + '</article>';
   }
 
   function renderApplications(chapter) {
@@ -240,6 +249,7 @@
           '<p class="source-label">PPT ' + part.pages + ' 页</p><h3>' + part.title + '</h3>' +
           '<p class="lesson-context">' + commentary.context + '</p>' + blocks(part.content) +
           placedFigure(chapter.id, 's-' + (i + 1)) +
+          (chapter.id === 6 && i === 5 ? motion?.surfaceMarkup() || '' : '') +
           (commentary.title ? callout(commentary.title, commentary.steps) : '') + '</article>';
       }).join('') + '</section>' +
       '<section class="lesson-part" aria-labelledby="example"><h2 id="example" tabindex="-1">课件例题</h2>' +
@@ -250,7 +260,8 @@
         '<h2 id="textbook" tabindex="-1">课件指定的教材习题</h2><p class="section-description">题意按中文版第十二版整理。题号和页码可直接对照教材。</p>' +
         practiceMarkup(textbook, 'book', true, chapter) + '</section>' : '') +
       '<section class="lesson-part" aria-labelledby="exercises"><h2 id="exercises" tabindex="-1">章末练习</h2>' +
-      '<p class="section-description">先独立作答，再展开参考答案核对推导。</p>' + practiceMarkup(chapter.exercises, 'ch' + chapter.id, true) + '</section>' +
+      '<p class="section-description">先独立作答，再展开参考答案核对推导和模型图。</p>' +
+      practiceMarkup(chapter.exercises, 'ch' + chapter.id, true, chapter) + '</section>' +
       '<nav class="chapter-pagination" aria-label="切换章节">' +
       action(previous ? '← 第 ' + previous.id + ' 章' : '← 课程总览', previous ? fragment(previous) : '#home', 'outline') +
       action(next ? '第 ' + next.id + ' 章 →' : '模拟试卷 →', next ? fragment(next) : '#exam') + '</nav></div>' +
@@ -371,6 +382,8 @@
       disposeChart = undefined;
       disposeFigures?.();
       disposeFigures = undefined;
+      disposeSurface?.();
+      disposeSurface = undefined;
       currentLab = undefined;
       currentRoute = route;
       if (chapter) {
@@ -396,6 +409,7 @@
         trust: false,
       });
       if (chapter || route === 'exam') disposeFigures = figures?.mount(view);
+      if (chapter?.id === 6) disposeSurface = motion?.mountSurface(view);
       document.title = title + ' · CtrlSys 复习实验室';
       document.getElementById('breadcrumb-current').textContent = title;
       for (const link of sidebar.querySelectorAll('[data-route]')) {

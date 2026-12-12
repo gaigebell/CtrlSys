@@ -14,8 +14,8 @@
     figures[id] = { title, description, caption, height, draw, modes, kind: 'diagram' };
   }
 
-  function plot(id, title, description, caption, spec) {
-    figures[id] = { title, description, caption, spec, kind: 'plot' };
+  function plot(id, title, description, caption, spec, modes = []) {
+    figures[id] = { title, description, caption, spec, modes, kind: 'plot' };
   }
 
   function photo(id, title, description, caption) {
@@ -970,6 +970,7 @@
 
   const escape = (value) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
     .replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const chartSpec = (spec, mode = 0) => typeof spec === 'function' ? spec(mode) : spec;
 
   function markup(id) {
     if (!id) return '';
@@ -986,7 +987,7 @@
       (kind === 'diagram' ? '<div class="figure-scroll-hint">左右滑动查看完整图示</div>' : '');
     return '<figure class="study-figure figure-' + kind + '" data-figure="' + id + '"><div class="figure-title"><strong>' +
       escape(title) + '</strong></div>' + modesMarkup + body + '<figcaption>' +
-      (spec ? '<div class="plot-legend">' + legend(spec.series.filter(({ label }) => label)) + '</div>' : '') +
+      (spec ? '<div class="plot-legend">' + legend(chartSpec(spec).series.filter(({ label }) => label)) + '</div>' : '') +
       '<span>' + escape(caption) + '</span>' +
       (modesMarkup ? '<div class="figure-notes" aria-live="polite">' + modes.map(({ note }, i) =>
         '<div data-figure-note="' + i + '"' + (i ? ' hidden' : '') + '>' + escape(note) + '</div>'
@@ -995,7 +996,7 @@
 
   function paint(canvas, figure, mode) {
     if (figure.spec) {
-      drawPlot(canvas, figure.spec);
+      drawPlot(canvas, chartSpec(figure.spec, mode));
       return;
     }
     const { width: w, height: h } = canvas.getBoundingClientRect();
@@ -1014,18 +1015,28 @@
 
   function mount(root) {
     const redraws = new Map();
+    const near = new Set();
     const observer = new ResizeObserver((entries) => {
       for (const { target } of entries) redraws.get(target)?.();
     });
+    const visibility = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting) {
+          near.add(target);
+          redraws.get(target)?.();
+        } else near.delete(target);
+      }
+    }, { rootMargin: '480px 0px' });
     const controller = new AbortController();
     for (const canvas of root.querySelectorAll('.study-figure canvas')) {
       const element = canvas.closest('[data-figure]');
       const figure = figures[element.dataset.figure];
       const viewport = canvas.parentElement;
       let mode = 0;
-      const redraw = () => paint(canvas, figure, mode);
+      const redraw = () => { if (near.has(canvas)) paint(canvas, figure, mode); };
       redraws.set(canvas, redraw);
       observer.observe(canvas);
+      visibility.observe(canvas);
       if (figure.kind === 'diagram') {
         redraws.set(viewport, () => {
           viewport.tabIndex = viewport.scrollWidth > viewport.clientWidth ? 0 : -1;
@@ -1040,14 +1051,31 @@
         buttons.forEach((item, i) => item.setAttribute('aria-pressed', i === mode));
         notes.forEach((note, i) => { note.hidden = i !== mode; });
         canvas.setAttribute('aria-label', figure.modes[mode].description);
+        if (figure.spec) {
+          element.querySelector('.plot-legend').innerHTML = legend(chartSpec(figure.spec, mode).series.filter(({ label }) => label));
+        }
         redraw();
       }, { signal: controller.signal }));
     }
     return () => {
       observer.disconnect();
+      visibility.disconnect();
       controller.abort();
     };
   }
 
-  window.CtrlFigures = { mount, markup, placed: (chapter, part) => markup(placements[chapter]?.[part]) };
+  function place(chapter, part) {
+    const ids = placements[chapter]?.[part];
+    if (!Array.isArray(ids)) return markup(ids);
+    const [first, ...remaining] = ids;
+    if (!remaining.length) return markup(first);
+    return markup(first) + '<details class="model-more"><summary>展开其余模型图</summary>' +
+      remaining.map(markup).join('') + '</details>';
+  }
+
+  function addPlacements(chapter, locations) {
+    placements[chapter] = { ...placements[chapter], ...locations };
+  }
+
+  window.CtrlFigures = { mount, markup, placed: place, addPlacements, diagram, plot, standardLoop, singleFeedback };
 })();
