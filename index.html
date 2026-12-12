@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="现代控制系统七章复习，包含知识推导、交互实验、章末练习和模拟卷。">
+  <meta name="theme-color" content="#f5f6fa">
+  <title>现代控制系统 · 复习实验室</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script defer src="assets/course.js"></script>
+  <script defer src="assets/labs.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar" aria-label="课程导航">
+      <a class="brand" href="#home" aria-label="CtrlSys 课程总览">
+        <span class="brand-icon" aria-hidden="true">∿</span>
+        <span><strong>Ctrl<span>Sys</span></strong><small>现代控制系统</small></span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a class="nav-link" data-route="home" href="#home"><span class="nav-symbol" aria-hidden="true">⌂</span>课程总览</a>
+        <p class="nav-label">章节学习</p>
+        <div id="chapter-nav" class="chapter-nav"></div>
+        <p class="nav-label">考前复习</p>
+        <a class="nav-link" data-route="exam" href="#exam"><span class="nav-symbol" aria-hidden="true">▤</span>模拟试卷</a>
+        <a class="nav-link" data-route="references" href="#references"><span class="nav-symbol" aria-hidden="true">▧</span>资料索引</a>
+      </nav>
+      <div class="sidebar-progress">
+        <div><span>学习进度</span><strong id="chapter-progress-text">0 / 7 章</strong></div>
+        <progress id="chapter-progress" value="0" max="7" aria-label="已完成章节数"></progress>
+        <small>进度保存在此浏览器</small>
+      </div>
+    </aside>
+
+    <button type="button" class="scrim" id="scrim" aria-label="关闭课程导航" hidden></button>
+    <div class="workspace">
+      <header class="topbar">
+        <button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false" aria-controls="sidebar" aria-label="打开课程导航"><span aria-hidden="true"></span></button>
+        <div class="breadcrumb"><a href="#home">复习实验室</a><span aria-hidden="true">/</span><span id="breadcrumb-current">课程总览</span></div>
+        <button class="search-trigger" id="search-trigger" type="button" aria-haspopup="dialog">
+          <span class="search-icon" aria-hidden="true"></span><span>搜索知识点、习题…</span><kbd aria-hidden="true">/</kbd>
+        </button>
+      </header>
+      <main class="main" id="main" tabindex="-1">
+        <noscript><p class="notice">请启用 JavaScript，以查看章节、交互实验和参考答案。</p></noscript>
+        <div id="view"></div>
+        <footer class="footer"><span>CtrlSys · 现代控制系统复习实验室</span><a href="#references">课件与教材索引</a></footer>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="search-dialog" id="search-dialog" aria-labelledby="search-heading">
+    <div class="dialog-header"><h2 id="search-heading">搜索课程</h2><button type="button" id="search-close" class="button button-outline button-small">关闭 <kbd>Esc</kbd></button></div>
+    <label class="search-field"><span class="search-icon" aria-hidden="true"></span><input type="search" id="search-input" placeholder="例如：Routh、弹簧、观测器" autocomplete="off" aria-label="搜索关键词"></label>
+    <p class="search-status" id="search-status" role="status"></p>
+    <ul class="search-results" id="search-results"></ul>
+  </dialog>
+  <p class="sr-only" id="announcement" role="status"></p>
+</body>
+</html>
