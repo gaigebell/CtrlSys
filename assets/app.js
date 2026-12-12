@@ -3,7 +3,9 @@
   const notes = window.CtrlLessonNotes;
   const { slides: slideExamples, applications } = window.CtrlExamples;
   const assigned = window.CtrlAssigned;
-  const { markup: figure, placed: placedFigure, mount: mountFigures } = window.CtrlFigures;
+  const figures = window.CtrlFigures;
+  const figure = (id) => figures?.markup(id) || '';
+  const placedFigure = (chapter, part) => figures?.placed(chapter, part) || '';
   const { mountHero, mountLab } = window.CtrlLabs;
   const view = document.getElementById('view');
   const sidebar = document.getElementById('sidebar');
@@ -393,7 +395,7 @@
         ],
         trust: false,
       });
-      if (chapter || route === 'exam') disposeFigures = mountFigures(view);
+      if (chapter || route === 'exam') disposeFigures = figures?.mount(view);
       document.title = title + ' · CtrlSys 复习实验室';
       document.getElementById('breadcrumb-current').textContent = title;
       for (const link of sidebar.querySelectorAll('[data-route]')) {

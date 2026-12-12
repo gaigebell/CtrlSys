@@ -825,7 +825,7 @@
   photo('control-cart', '桌面小车驶上地毯',
     '教学小车的车轮接触地毯边缘，裸露的底盘上可见电机和编码器。',
     '场景示意。地毯改变负载，编码器的测速结果进入反馈回路。');
-  photo('rlc-bench', '示波器上看振铃',
+  photo('rlc-lab', '示波器上看振铃',
     '实验台上有线圈、电容、电阻和示波器，屏幕显示振幅逐渐减小的振荡。',
     '场景示意。振荡反映储能元件之间的能量交换，衰减反映电阻耗散。');
   photo('camera-gimbal', '双轴相机云台',
@@ -959,7 +959,7 @@
 
   const placements = {
     1: { 's-2': 'furnace', 'app-cart': 'control-cart' },
-    2: { 'ppt-1': 'rlc-series', 's-5': 'move-points', 'ppt-6': 'ppt-three-loops', 'app-energy': 'rlc-bench' },
+    2: { 'ppt-1': 'rlc-series', 's-5': 'move-points', 'ppt-6': 'ppt-three-loops', 'app-energy': 'rlc-lab' },
     3: { 's-2': 'state-blocks' },
     4: { 's-3': 'feedback-channels', 'ppt-3': 'drill-loop', 'app-camera': 'camera-gimbal' },
     5: { 's-3': 'step-metrics' },
