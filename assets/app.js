@@ -1,6 +1,7 @@
 (() => {
   const { chapters, exam } = window.CtrlCourse;
   const notes = window.CtrlLessonNotes;
+  const chapterGuide = window.CtrlChapterGuide;
   const { slides: slideExamples, applications } = window.CtrlExamples;
   const assigned = window.CtrlAssigned;
   const figures = window.CtrlFigures;
@@ -43,14 +44,25 @@
   const completed = (group, id) => progress[group].includes(String(id));
   let currentRoute;
   let disposeChart;
-  let disposeFigures;
-  let disposeSurface;
+  const chapterDisposers = [];
   let currentLab;
   const progress = loadProgress();
   const learning = [
     { label: '课件章节', value: chapters.length, unit: '章', icon: '▤', tone: 'indigo' },
     { label: '交互实验', value: chapters.length, unit: '组', icon: '∿', tone: 'teal' },
     { label: '章末练习', value: totalExercises, unit: '题', icon: '✓', tone: 'amber' },
+  ];
+  const chapterTabs = [
+    { pane: 'guide', part: '', label: '导学' },
+    { pane: 'lessons', part: 's-1', label: '讲义' },
+    { pane: 'cases', part: 'example', label: '例题与应用' },
+    { pane: 'lab', part: 'lab', label: '实验' },
+    { pane: 'practice', part: 'exercises', label: '练习' },
+  ];
+  const courseStages = [
+    { title: '建模与状态', chapters: [1, 2, 3] },
+    { title: '闭环特性、性能与稳定性', chapters: [4, 5, 6] },
+    { title: '状态反馈与观测器设计', chapters: [11] },
   ];
 
   function loadProgress() {
@@ -95,10 +107,17 @@
     const name = '第 ' + chapter.id + ' 章';
     return [
       { href: fragment(chapter), title: chapter.title, location: name, terms: chapter.summary + ' ' + chapter.keywords.join(' ') },
-      ...chapter.topics.map((topic, i) => ({
-        href: fragment(chapter, 's-' + (i + 1)), title: topic.title, location: name + ' · 知识点',
-        terms: [notes[chapter.id].topics[i].context, notes[chapter.id].topics[i].title, ...topic.content].join(' '),
-      })),
+      ...chapter.topics.map((topic, i) => {
+        const lesson = chapterGuide[chapter.id].lessons[i];
+        return {
+          href: fragment(chapter, 's-' + (i + 1)), title: chapter.id + '.' + (i + 1) + ' ' + lesson.title, location: name + ' · 讲义',
+          terms: [topic.title, lesson.goal, lesson.opening, lesson.core.title, ...lesson.core.content,
+            ...lesson.parts.flatMap((part) => [part.title, ...part.content]), ...lesson.check, lesson.pitfall,
+            notes[chapter.id].topics[i].context, notes[chapter.id].topics[i].title, ...topic.content].filter(Boolean).join(' '),
+        };
+      }),
+      { href: fragment(chapter, 'lab'), title: '第 ' + chapter.id + ' 章交互实验', location: name + ' · 实验', terms: chapter.keywords.join(' ') },
+      { href: fragment(chapter, 'variant'), title: chapter.example.title, location: name + ' · 变式例题', terms: toArray(chapter.example.prompt).join(' ') },
       ...(chapter.id === 6 ? [{
         href: fragment(chapter, 'stability-surface'), title: '课件例 6.13 · 三维稳定曲面',
         location: name + ' · 可旋转图解', terms: '3D Routh 劳斯判据 系统增益 参数空间',
@@ -122,6 +141,7 @@
   }).concat(exam.map((question, i) => ({
     href: '#exam/q-' + (i + 1), title: question.title, location: '模拟卷 · ' + question.type, terms: toArray(question.prompt).join(' '),
   }))).map((item) => ({ ...item, titleText: normalize(item.title), searchText: normalize(item.title + ' ' + item.location + ' ' + item.terms) }));
+  const entriesByLink = new Map(searchIndex.map((item) => [item.href, item]));
 
   document.getElementById('chapter-nav').innerHTML = chapters.map((chapter) =>
     '<a class="nav-link" data-route="ch-' + chapter.id + '" href="' + fragment(chapter) + '"><span class="chapter-num">' +
@@ -132,9 +152,8 @@
     return '<a class="chapter-card" href="' + fragment(chapter) + '">' +
       '<div class="chapter-card-top"><span class="chapter-stamp tone-' + (chapter.id % 3) + '">' + pad(chapter.id) + '</span>' +
       '<span class="card-arrow" aria-hidden="true">↗</span></div>' +
-      '<h3>' + chapter.title + '</h3><p>' + chapter.summary + '</p>' +
-      '<div class="card-meta"><span>' + slideExamples[chapter.id].length + ' 道课件例题</span><span>' + chapter.exercises.length + ' 道练习</span>' +
-      (assignedFor(chapter).length ? '<span>' + assignedFor(chapter).length + ' 道教材题</span>' : '') +
+      '<h4>' + chapter.title + '</h4><p>' + chapter.summary + '</p>' +
+      '<div class="card-meta"><span>' + chapter.topics.length + ' 节讲义</span><span>' + (chapter.exercises.length + assignedFor(chapter).length) + ' 道习题</span>' +
       (completed('chapters', chapter.id) ? '<strong>已完成</strong>' : '') + '</div></a>';
   }
 
@@ -142,8 +161,8 @@
     const recent = chapters.find((chapter) => chapter.id === progress.recent);
     const first = recent || chapters.find((chapter) => !completed('chapters', chapter.id)) || chapters[0];
     return '<section class="hero" aria-labelledby="page-title"><div class="hero-copy">' +
-      '<p class="hero-label"><span aria-hidden="true"></span>现代控制系统 · 交互式复习</p>' + titleMarkup('从系统建模<br>到状态反馈') +
-      '<p class="hero-description">从图解读懂模型，播放实验看状态如何变化，再用考场题型检验掌握程度。</p>' +
+      titleMarkup('现代控制系统复习') +
+      '<p class="hero-description">先学怎样列模型和读响应，再判断闭环是否稳定，最后设计状态反馈与观测器。</p>' +
       '<div class="hero-actions">' + action((recent ? '继续学习' : '开始学习') + ' <span aria-hidden="true">→</span>', fragment(first), 'hero') +
       action('查看模拟卷', '#exam', 'hero-secondary') + '</div></div>' +
       '<figure class="hero-plot" id="hero-plot"><div class="hero-plot-title"><strong>二阶系统阶跃响应</strong><span>ζ = 0.36</span></div>' +
@@ -152,21 +171,23 @@
         '<div><dt><span class="stat-icon ' + stat.tone + '" aria-hidden="true">' + stat.icon + '</span>' +
         stat.label + '</dt><dd>' + stat.value + '<small>' + stat.unit + '</small></dd></div>'
       ).join('') + '</dl>' +
-      '<section id="chapters" aria-labelledby="chapters-heading"><div class="section-heading"><div><h2 id="chapters-heading">章节学习</h2>' +
-      '<p>回看课件例题，用交互实验检验直觉，再按原题号练习课件指定的教材题。</p></div><a href="#references" class="text-link">查看资料索引 <span aria-hidden="true">→</span></a></div>' +
-      '<div class="chapter-grid">' + chapters.map(chapterCard).join('') + '</div></section>';
+      '<section id="chapters" aria-labelledby="chapters-heading"><div class="section-heading"><div><h2 id="chapters-heading">学习顺序</h2></div>' +
+      '<a href="#references" class="text-link">查看资料索引 <span aria-hidden="true">→</span></a></div>' +
+      courseStages.map((stage) => '<section class="course-stage"><h3>' + stage.title + '</h3><div class="chapter-grid">' +
+        stage.chapters.map((id) => chapterCard(byRoute.get('ch-' + id))).join('') + '</div></section>').join('') + '</section>';
   }
 
   function questionCard(question, index, group, chapter) {
     const id = question.code ? 'book-' + question.code : 'q-' + (index + 1);
     const key = question.code ? id : group + '-' + (index + 1);
     const mainFigure = figure(question.figure) || placedFigure(group, id);
+    const heading = group === 'book' ? 'h3' : 'h4';
     const solutionFigures = (question.answerFigures || []).map(figure).join('') +
       (question.code ? placedFigure(chapter.id, id) : mainFigure ? '' : placedFigure(chapter?.id || group, 'review-' + (index + 1)));
     return '<article class="question" data-question="' + key + '" data-type="' + question.type + '" id="' + id + '" tabindex="-1">' +
       '<div class="question-head"><div><span class="question-id">' + (question.code || pad(index + 1)) + '</span><span class="question-type">' + question.type + '</span>' +
       (question.points ? '<span class="points">' + question.points + ' 分</span>' : '') +
-      '<h3>' + question.title + '</h3></div><button type="button" class="button button-outline button-small question-done" ' +
+      '<' + heading + '>' + question.title + '</' + heading + '></div><button type="button" class="button button-outline button-small question-done" ' +
       'data-done="' + key + '" aria-label="标记已做：' + question.title + '" aria-pressed="' + completed('questions', key) + '">' +
       (completed('questions', key) ? '✓ 已做' : '标记已做') + '</button></div>' +
       (question.code ? assignedSources(question, chapter) : '') +
@@ -177,13 +198,25 @@
   }
 
   function practiceMarkup(questions, group, showFilters, chapter) {
-    const types = [...new Set(questions.map((question) => question.type))];
+    const values = questions.map((question, index) => ({ question, index }));
+    const availableTypes = [...new Set(questions.map((question) => question.type))];
+    const preferredTypes = ['简答', '计算', '综合'];
+    const types = group === 'book' ? availableTypes : [
+      ...preferredTypes.filter((type) => availableTypes.includes(type)),
+      ...availableTypes.filter((type) => !preferredTypes.includes(type)),
+    ];
+    const cards = (entries) => '<div class="question-list">' + entries.map(({ question, index }) =>
+      questionCard(question, index, group, chapter)).join('') + '</div>';
+    const list = group === 'book' ? cards(values) : types.map((type) =>
+      '<section class="practice-group" data-practice-type="' + type + '"><h3>' + type + '题</h3>' +
+      cards(values.filter(({ question }) => question.type === type)) + '</section>'
+    ).join('');
     return '<div class="practice" data-count="' + questions.length + '">' +
       '<div class="practice-tools">' +
       (showFilters ? '<div class="filters" aria-label="按题型筛选" role="group">' +
         ['全部', ...types].map((type, i) => '<button type="button" data-filter="' + type + '" aria-pressed="' + (i === 0) + '">' + type + '</button>').join('') +
         '</div>' : '') + '<span data-practice-count></span></div>' +
-      '<div class="question-list">' + questions.map((question, i) => questionCard(question, i, group, chapter)).join('') + '</div></div>';
+      list + '</div>';
   }
 
   function callout(title, steps, kind = 'derivation') {
@@ -198,7 +231,7 @@
       '</p><h3>' + example.title + '</h3>' + blocks(example.prompt) + placedFigure(chapter.id, 'ppt-' + (i + 1)) +
       callout('解题过程', example.steps, 'worked') + '</article>'
     );
-    return fromSlides.join('') + '<article class="worked-example supplemental-example">' +
+    return fromSlides.join('') + '<article class="worked-example supplemental-example" id="variant" tabindex="-1">' +
       '<p class="source-label">变式例题</p><h3>' + chapter.example.title + '</h3>' +
       blocks(chapter.example.prompt) + placedFigure(chapter.id, 'variant') + callout('解题过程', chapter.example.steps, 'worked') + '</article>';
   }
@@ -224,52 +257,117 @@
     }).join('');
   }
 
+  function lessonLinks(chapter) {
+    return chapterGuide[chapter.id].lessons.map((lesson, i) =>
+      '<li><a data-lesson-link="' + (i + 1) + '" href="' + fragment(chapter, 's-' + (i + 1)) + '">' +
+      '<span class="lesson-index-number">' + chapter.id + '.' + (i + 1) + '</span>' + lesson.title + '</a></li>'
+    ).join('');
+  }
+
+  function renderGuide(chapter) {
+    const guide = chapterGuide[chapter.id];
+    const done = completed('chapters', chapter.id);
+    return '<section class="guide-panel guide-opening" aria-labelledby="guide-question"><h2 id="guide-question" tabindex="-1">' + guide.question + '</h2>' +
+      '<p>' + notes[chapter.id].intro + '</p><h3>学习目标</h3><ul class="guide-objectives">' +
+      guide.objectives.map((goal) => '<li>' + goal + '</li>').join('') + '</ul></section>' +
+      '<section class="guide-panel" aria-labelledby="sequence"><div class="pane-heading"><h2 id="sequence" tabindex="-1">分节目录</h2>' +
+      '<a class="text-link" href="' + fragment(chapter, 'notes') + '">通读本章 →</a></div>' +
+      '<ol class="study-path">' + guide.lessons.map((lesson, i) =>
+        '<li><a href="' + fragment(chapter, 's-' + (i + 1)) + '"><span class="path-number">' +
+        chapter.id + '.' + (i + 1) + '</span><span><strong>' + lesson.title + '</strong><span class="path-goal">' +
+        lesson.goal + '</span></span><span class="path-arrow" aria-hidden="true">→</span></a></li>'
+      ).join('') + '</ol></section>' +
+      '<section class="guide-panel guide-recap" aria-labelledby="recap"><h2 id="recap" tabindex="-1">本章小结</h2><p>' + guide.recap + '</p>' +
+      '<details class="guide-terms" id="terms"><summary>术语速查</summary><dl>' +
+      guide.terms.map(([term, definition]) => '<div><dt>' + term + '</dt><dd>' + definition + '</dd></div>').join('') + '</dl></details>' +
+      '<div class="guide-actions">' + action('做章末练习', fragment(chapter, 'exercises'), 'outline') +
+      '<button type="button" class="button button-outline chapter-done" data-chapter-done="' + chapter.id +
+      '" aria-pressed="' + done + '">' + (done ? '✓ 本章已完成' : '标记本章完成') + '</button></div></section>';
+  }
+
+  const focusLabels = { definition: '定义', method: '方法', exam: '考点' };
+
+  function renderLesson(chapter, topic, index) {
+    const lesson = chapterGuide[chapter.id].lessons[index];
+    const detail = notes[chapter.id].topics[index];
+    const ref = 's-' + (index + 1);
+    const related = lesson.links.map((part) => {
+      const href = part.startsWith('#') ? part : fragment(chapter, part);
+      const entry = entriesByLink.get(href);
+      return '<li><a class="text-link" href="' + href + '">' + entry.title + '</a>' +
+        '<span>' + entry.location + '</span></li>';
+    }).join('');
+    const [prompt, answer] = lesson.check;
+    return '<article class="lesson-topic" data-lesson="' + (index + 1) + '" id="' + ref + '" tabindex="-1">' +
+      '<header class="lesson-topic-header"><h3><span class="lesson-number">' + chapter.id + '.' + (index + 1) + '</span> ' + lesson.title + '</h3>' +
+      '<p class="lesson-goal">' + lesson.goal + '</p></header><p class="lesson-opening">' + lesson.opening + '</p>' +
+      '<div class="lesson-key ' + lesson.core.kind + '"><h4><span class="lesson-key-label">' + focusLabels[lesson.core.kind] +
+      '</span>' + lesson.core.title + '</h4>' + blocks(lesson.core.content) + '</div>' +
+      placedFigure(chapter.id, ref) + (chapter.id === 6 && index === 5 ? motion?.surfaceMarkup() || '' : '') +
+      lesson.parts.map((part) => '<section class="lesson-explanation"><h4>' + part.title + '</h4>' + blocks(part.content) + '</section>').join('') +
+      (lesson.pitfall ? '<aside class="lesson-pitfall"><strong>易错</strong><p>' + lesson.pitfall + '</p></aside>' : '') +
+      '<section class="lesson-check"><h4>随堂检查</h4>' + block(prompt) + '<details><summary>查看答案</summary>' + block(answer) + '</details></section>' +
+      '<section class="lesson-related"><h4>相关例题、练习与实验</h4><ul>' + related + '</ul></section>' +
+      '<details class="lesson-detail"><summary>展开课件详解 · ' + topic.title + '</summary><div class="lesson-detail-body">' +
+      '<p class="source-label">' + sourceMarkup(slidePath(chapter), '往年 PPT ' + topic.pages, parseInt(topic.pages, 10)) +
+      '</p>' + block(detail.context) + blocks(topic.content) + '</div></details>' +
+      (detail.title ? callout(detail.title, detail.steps) : '') + '</article>';
+  }
+
+  function renderLessons(chapter) {
+    return '<section class="reading" aria-labelledby="notes" id="lesson-notes">' +
+      '<div class="pane-heading"><h2 id="notes" tabindex="-1">分节讲义</h2>' +
+      '<a class="text-link" href="' + fragment(chapter, 'notes') + '" data-read-all>通读本章 →</a></div>' +
+      '<details class="lesson-picker"><summary>跳到本章其他小节</summary><ol>' + lessonLinks(chapter) + '</ol></details>' +
+      chapter.topics.map((topic, i) => renderLesson(chapter, topic, i)).join('') +
+      '<nav class="lesson-pagination" data-lesson-pagination aria-label="切换小节" hidden>' +
+      '<a class="button button-outline" data-prev-lesson></a><a class="button button-primary" data-next-lesson></a></nav></section>';
+  }
+
+  function renderCases(chapter) {
+    return '<section class="lesson-part" aria-labelledby="example"><div class="pane-heading"><h2 id="example" tabindex="-1">课件例题</h2>' +
+      '<a class="text-link" href="' + fragment(chapter, 'applications') + '">跨学科应用 ↓</a></div>' +
+      '<ol class="example-index">' + slideExamples[chapter.id].map((example, index) =>
+        '<li><a href="' + fragment(chapter, 'ppt-' + (index + 1)) + '">' + example.title + '</a></li>'
+      ).join('') + '</ol>' + renderExamples(chapter) + '</section>' +
+      '<section class="lesson-part" aria-labelledby="applications"><h2 id="applications" tabindex="-1">跨学科应用</h2>' + renderApplications(chapter) + '</section>';
+  }
+
+  function renderPractice(chapter) {
+    const textbook = assignedFor(chapter);
+    return '<section class="lesson-part" aria-labelledby="exercises"><div class="pane-heading"><h2 id="exercises" tabindex="-1">章末练习</h2>' +
+      (textbook.length ? '<a class="text-link" href="' + fragment(chapter, 'textbook') + '">课件指定教材题 ↓</a>' : '') +
+      '</div>' + practiceMarkup(chapter.exercises, 'ch' + chapter.id, true, chapter) + '</section>' +
+      (textbook.length ? '<section class="lesson-part textbook-part" aria-labelledby="textbook">' +
+        '<h2 id="textbook" tabindex="-1">课件指定教材题</h2>' +
+        '<p class="section-description">按中文版第十二版的原题号和页码核对。</p>' +
+        practiceMarkup(textbook, 'book', true, chapter) + '</section>' : '');
+  }
+
+  const paneRenderers = {
+    guide: renderGuide,
+    lessons: renderLessons,
+    cases: renderCases,
+    lab: () => '<section class="lesson-part" aria-labelledby="lab"><h2 id="lab" tabindex="-1">交互实验</h2><div class="lab" id="lab-mount"></div></section>',
+    practice: renderPractice,
+  };
+
   function renderChapter(chapter) {
     const order = chapters.indexOf(chapter);
     const next = chapters[order + 1];
     const previous = chapters[order - 1];
-    const isCompleted = completed('chapters', chapter.id);
-    const guidance = notes[chapter.id];
-    const textbook = assignedFor(chapter);
-    const sections = [['notes', '知识点'], ['example', '课件例题'], ['lab', '交互实验'], ['applications', '跨学科应用'],
-      ...(textbook.length ? [['textbook', '教材习题']] : []), ['exercises', '章末练习']];
-    return '<header class="chapter-header"><div class="chapter-eyebrow"><span class="chapter-stamp tone-' + (chapter.id % 3) + '">' +
-      pad(chapter.id) + '</span>第 ' + chapter.id + ' 章</div>' + titleMarkup(chapter.title) + '<p>' + chapter.summary + '</p>' +
-      '<div class="topic-tags">' + chapter.keywords.map((word) => '<span>' + word + '</span>').join('') + '</div></header>' +
-      '<div class="chapter-jump"><nav aria-label="本章内容">' + sections
-        .map(([part, label]) => '<a href="' + fragment(chapter, part) + '">' + label + '</a>').join('') + '</nav>' +
-      '<button type="button" class="button button-outline button-small chapter-done" data-chapter-done="' + chapter.id +
-      '" aria-pressed="' + isCompleted + '">' + (isCompleted ? '✓ 本章已完成' : '标记本章完成') + '</button></div>' +
+    return '<div class="chapter-route"><header class="chapter-header"><div class="chapter-eyebrow">第 ' + chapter.id + ' 章</div>' +
+      titleMarkup(chapter.title) + '<p>' + chapter.summary + '</p></header>' +
+      '<nav class="chapter-jump" aria-label="本章学习">' + chapterTabs.map(({ pane, part, label }) =>
+        '<a data-pane-link="' + pane + '" href="' + fragment(chapter, part) + '">' + label + '</a>').join('') + '</nav>' +
       '<div class="lesson-layout"><div class="lesson-content">' +
-      '<section class="reading" aria-labelledby="notes" id="lesson-notes"><h2 id="notes" tabindex="-1">知识点</h2>' +
-      '<p class="lesson-lead">' + guidance.intro + '</p>' +
-      chapter.topics.map((part, i) => {
-        const commentary = guidance.topics[i];
-        return '<article class="lesson-topic" id="s-' + (i + 1) + '" tabindex="-1">' +
-          '<p class="source-label">PPT ' + part.pages + ' 页</p><h3>' + part.title + '</h3>' +
-          '<p class="lesson-context">' + commentary.context + '</p>' + blocks(part.content) +
-          placedFigure(chapter.id, 's-' + (i + 1)) +
-          (chapter.id === 6 && i === 5 ? motion?.surfaceMarkup() || '' : '') +
-          (commentary.title ? callout(commentary.title, commentary.steps) : '') + '</article>';
-      }).join('') + '</section>' +
-      '<section class="lesson-part" aria-labelledby="example"><h2 id="example" tabindex="-1">课件例题</h2>' +
-      '<p class="section-description">题目沿用 PPT 的场景和条件。先写出第一步，再展开解题过程。</p>' + renderExamples(chapter) + '</section>' +
-      '<section class="lesson-part" aria-labelledby="lab"><h2 id="lab" tabindex="-1">交互实验</h2><div class="lab" id="lab-mount"></div></section>' +
-      '<section class="lesson-part" aria-labelledby="applications"><h2 id="applications" tabindex="-1">跨学科应用</h2>' + renderApplications(chapter) + '</section>' +
-      (textbook.length ? '<section class="lesson-part textbook-part" aria-labelledby="textbook">' +
-        '<h2 id="textbook" tabindex="-1">课件指定的教材习题</h2><p class="section-description">题意按中文版第十二版整理。题号和页码可直接对照教材。</p>' +
-        practiceMarkup(textbook, 'book', true, chapter) + '</section>' : '') +
-      '<section class="lesson-part" aria-labelledby="exercises"><h2 id="exercises" tabindex="-1">章末练习</h2>' +
-      '<p class="section-description">先独立作答，再展开参考答案核对推导和模型图。</p>' +
-      practiceMarkup(chapter.exercises, 'ch' + chapter.id, true, chapter) + '</section>' +
-      '<nav class="chapter-pagination" aria-label="切换章节">' +
+      '<div data-chapter-panes></div><nav class="chapter-pagination" aria-label="切换章节">' +
       action(previous ? '← 第 ' + previous.id + ' 章' : '← 课程总览', previous ? fragment(previous) : '#home', 'outline') +
-      action(next ? '第 ' + next.id + ' 章 →' : '模拟试卷 →', next ? fragment(next) : '#exam') + '</nav></div>' +
-      '<aside class="topic-index" aria-label="本章目录"><h2>本章目录</h2><ol>' +
-      chapter.topics.map((part, i) => '<li><a href="' + fragment(chapter, 's-' + (i + 1)) + '">' + part.title + '</a></li>').join('') +
-      '</ol><ul class="topic-index-sections">' + sections.slice(1).map(([part, label]) =>
-        '<li><a href="' + fragment(chapter, part) + '">' + label + '</a></li>'
-      ).join('') + '</ul><a class="text-link" href="#references">对应资料与页码 →</a></aside></div>';
+      action(next ? '第 ' + next.id + ' 章 →' : '模拟试卷 →', next ? fragment(next) : '#exam', 'outline') + '</nav></div>' +
+      '<aside class="topic-index" aria-label="本章目录"><h2>本章目录</h2><ol>' + lessonLinks(chapter) +
+      '</ol><ul class="topic-index-sections"><li><a href="' + fragment(chapter, 'recap') + '">本章小结与术语</a></li>' +
+      (assignedFor(chapter).length ? '<li><a href="' + fragment(chapter, 'textbook') + '">课件指定教材题</a></li>' : '') +
+      '</ul><a class="text-link" href="#references">课件与资料索引 →</a></aside></div></div>';
   }
 
   function renderExam() {
@@ -340,7 +438,13 @@
       '<p>' + sourceMarkup('考场回忆 现代控制系统 2024秋.md', '《考场回忆 现代控制系统 2024秋》') +
       ' 记录了六道简答，以及电路写传递函数、弹簧写状态空间模型和第 11 章 24 分四小问。简答回忆涉及能控能观、反馈作用及第 11 章分析。</p>' +
       '<p>该回忆是单次考试的片段。作者记得第 5 章当年较少涉及，本站仍按该章完整范围安排学习和练习。模拟卷和章末习题按资料主题和题型编写。</p>' +
-      action('打开模拟试卷 →', '#exam', 'outline') + '</section>';
+      action('打开模拟试卷 →', '#exam', 'outline') + '</section>' +
+      '<section class="reference-card" aria-labelledby="ref-writing"><h2 id="ref-writing">讲义编排参考</h2>' +
+      '<p>本章目标、带步骤的例题和节内自测借鉴了 OpenStax 的写法。每节先用具体情景提出问题，再通过图和方程解释，借鉴了 3Blue1Brown 的讲解顺序。</p>' +
+      '<ul class="source-list"><li><a class="text-link" href="https://openstax.org/books/calculus-volume-1/pages/4-3-maxima-and-minima">' +
+      'OpenStax · Maxima and Minima</a></li><li><a class="text-link" href="https://www.3blue1brown.com/lessons/eigenvalues/">' +
+      '3Blue1Brown · Eigenvectors and Eigenvalues</a></li><li><a class="text-link" href="https://www.khanacademy.org/math/algebra-home/alg-linear-eq-func">' +
+      'Khan Academy · Linear equations, functions, &amp; graphs</a></li></ul></section>';
   }
 
   function toggleMenu(open) {
@@ -358,6 +462,80 @@
     for (const item of list.querySelectorAll('[data-question]')) {
       item.hidden = selected !== '全部' && item.dataset.type !== selected;
     }
+    for (const group of list.querySelectorAll('[data-practice-type]')) {
+      group.hidden = selected !== '全部' && group.dataset.practiceType !== selected;
+    }
+  }
+
+  function typeset(element) {
+    window.renderMathInElement?.(element, {
+      delimiters: [
+        { left: '\\[', right: '\\]', display: true },
+        { left: '$', right: '$', display: false },
+      ],
+      trust: false,
+    });
+  }
+
+  function chapterPane(chapter, part = '') {
+    const lesson = /^s-(\d+)$/.exec(part);
+    const index = lesson ? Number(lesson[1]) : 0;
+    if (index >= 1 && index <= chapter.topics.length) return { name: 'lessons', index };
+    if (part === 'notes') return { name: 'lessons' };
+    if (chapter.id === 6 && part === 'stability-surface') return { name: 'lessons', index: 6 };
+    if (part === 'lab') return { name: 'lab' };
+    if (part === 'example' || part === 'variant' || part === 'applications' || /^(ppt|app)-/.test(part)) return { name: 'cases' };
+    if (part === 'exercises' || part === 'textbook' || /^(q|book)-/.test(part)) return { name: 'practice' };
+    return { name: 'guide' };
+  }
+
+  function showLesson(chapter, pane, index) {
+    for (const lesson of pane.querySelectorAll('[data-lesson]')) {
+      lesson.hidden = Boolean(index) && Number(lesson.dataset.lesson) !== index;
+    }
+    pane.querySelector('[data-read-all]').hidden = !index;
+    const pagination = pane.querySelector('[data-lesson-pagination]');
+    pagination.hidden = !index;
+    if (!index) return;
+    const previous = pagination.querySelector('[data-prev-lesson]');
+    previous.href = fragment(chapter, index > 1 ? 's-' + (index - 1) : '');
+    previous.textContent = index > 1 ? '← 上一节' : '← 本章导学';
+    const next = pagination.querySelector('[data-next-lesson]');
+    next.href = fragment(chapter, index < chapter.topics.length ? 's-' + (index + 1) : 'exercises');
+    next.textContent = index < chapter.topics.length ? '下一节 →' : '章末练习 →';
+  }
+
+  function showChapterPane(chapter, part) {
+    const { name, index } = chapterPane(chapter, part);
+    const panels = view.querySelector('[data-chapter-panes]');
+    let pane = panels.querySelector('[data-chapter-pane="' + name + '"]');
+    const fresh = !pane;
+    if (fresh) {
+      pane = document.createElement('div');
+      pane.className = 'chapter-pane';
+      pane.dataset.chapterPane = name;
+      pane.innerHTML = paneRenderers[name](chapter);
+      panels.append(pane);
+    }
+    for (const panel of panels.children) panel.hidden = panel !== pane;
+    for (const link of view.querySelectorAll('[data-pane-link]')) {
+      if (link.dataset.paneLink === name) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    for (const link of view.querySelectorAll('[data-lesson-link]')) {
+      if (Number(link.dataset.lessonLink) === index) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+    if (name === 'lessons') showLesson(chapter, pane, index);
+    if (name !== 'lab') currentLab?.pause();
+    if (!fresh) return;
+    if (name === 'lab') {
+      currentLab = mountLab(pane.querySelector('#lab-mount'), chapter.id);
+      chapterDisposers.push(currentLab.dispose);
+    }
+    typeset(pane);
+    chapterDisposers.push(figures?.mount(pane), motion?.mountSurface(pane));
+    for (const list of pane.querySelectorAll('.practice')) updatePracticeCount(list);
   }
 
   function scrollToPart(part, focus) {
@@ -366,7 +544,7 @@
       if (target.hidden && target.matches('[data-question]')) filterPractice(target.closest('.practice'), '全部');
       if (focus) target.focus({ preventScroll: true });
       target.scrollIntoView({ block: 'start' });
-    } else if (!part) {
+    } else {
       window.scrollTo(0, 0);
       if (focus) document.getElementById('page-title')?.focus({ preventScroll: true });
     }
@@ -380,18 +558,13 @@
     if (currentRoute !== route) {
       disposeChart?.();
       disposeChart = undefined;
-      disposeFigures?.();
-      disposeFigures = undefined;
-      disposeSurface?.();
-      disposeSurface = undefined;
+      for (const cleanup of chapterDisposers.splice(0)) cleanup?.();
       currentLab = undefined;
       currentRoute = route;
       if (chapter) {
         progress.recent = chapter.id;
         saveProgress();
         view.innerHTML = renderChapter(chapter);
-        currentLab = mountLab(document.getElementById('lab-mount'), chapter.id);
-        disposeChart = currentLab.dispose;
       } else if (route === 'exam') {
         view.innerHTML = renderExam();
       } else if (route === 'references') {
@@ -401,15 +574,8 @@
         disposeChart = mountHero(document.getElementById('hero-plot'));
       }
       const title = chapter?.title || titles[route];
-      window.renderMathInElement?.(view, {
-        delimiters: [
-          { left: '\\[', right: '\\]', display: true },
-          { left: '$', right: '$', display: false },
-        ],
-        trust: false,
-      });
-      if (chapter || route === 'exam') disposeFigures = figures?.mount(view);
-      if (chapter?.id === 6) disposeSurface = motion?.mountSurface(view);
+      if (!chapter) typeset(view);
+      if (route === 'exam') disposeChart = figures?.mount(view);
       document.title = title + ' · CtrlSys 复习实验室';
       document.getElementById('breadcrumb-current').textContent = title;
       for (const link of sidebar.querySelectorAll('[data-route]')) {
@@ -419,6 +585,7 @@
       for (const list of view.querySelectorAll('.practice')) updatePracticeCount(list);
       updateProgress();
     }
+    if (chapter) showChapterPane(chapter, part);
     if (chapter && part === 'lab' && preset) {
       const application = applications[chapter.id].find((item) => item.id === preset);
       if (application?.lab) currentLab.applySettings(application.lab, application.title);

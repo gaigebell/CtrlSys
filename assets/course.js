@@ -565,5 +565,5 @@
     '④ 稳态 $x_2=0$、$x_1=Nr/10$，故 $N=10$。常值负载会改变稳态，可引入误差积分并验证增广闭环稳定性。'), points: 24 },
   ];
 
-  window.CtrlCourse = { chapters, exam, equation };
+  window.CtrlCourse = { chapters, exam, equation, table };
 })();

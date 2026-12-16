@@ -211,14 +211,14 @@
     });
 
   addPlacements(1, {
-    's-1': 'water-level-model', 's-2': ['furnace', 'belt-feedforward'],
+    's-1': ['mix-valves', 'water-level-model'], 's-2': ['furnace', 'belt-feedforward'],
     's-3': 'hybrid-operations', 's-4': 'control-methods', 's-5': 'step-metrics', 's-6': 'design-workflow',
     'ppt-1': 'mix-valves', 'ppt-2': 'furnace', 'ppt-3': 'governor', variant: 'furnace',
     'app-cart': 'control-cart', 'app-queue': 'queue-model', 'app-stock': 'stock-model',
   });
   addPlacements(2, {
     's-1': ['rlc-series', 'fixed-spring', 'storage-models'], 's-2': ['sine-linearization', 'cubic-linearization'],
-    's-3': 'laplace-modes', 's-4': 'typical-blocks', 's-6': ['motor-head', 'base-acceleration'],
+    's-3': 'laplace-modes', 's-4': ['rlc-series', 'typical-blocks'], 's-6': ['motor-head', 'base-acceleration'],
     'ppt-2': 'sine-linearization', 'ppt-3': ['spring-return', 'fixed-spring'], 'ppt-4': 'superposition-example',
     'ppt-5': 'inverting-amp', variant: 'rlc-series',
     'app-cart': 'first-order-analogy', 'app-pixels': 'screen-smoothing', 'app-energy': ['rlc-lab', 'rlc-series'],

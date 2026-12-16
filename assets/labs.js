@@ -572,7 +572,7 @@
     });
     update();
     const disposePlot = watchSize(canvas, paint);
-    return { applySettings, dispose: () => {
+    return { applySettings, pause: () => playback?.pause(), dispose: () => {
       disposePlot();
       playback?.dispose();
     } };
