@@ -2,6 +2,7 @@
   const { chapters, exam } = window.CtrlCourse;
   const notes = window.CtrlLessonNotes;
   const chapterGuide = window.CtrlChapterGuide;
+  const mathBasics = window.CtrlMathBasics;
   const { slides: slideExamples, applications } = window.CtrlExamples;
   const assigned = window.CtrlAssigned;
   const figures = window.CtrlFigures;
@@ -39,7 +40,7 @@
   const plain = (value) => value.replace(/<\/?[a-z][^>]*>/gi, ' ').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
   const normalize = (value) => plain(value).normalize('NFKC').toLowerCase();
   const titleMarkup = (title) => '<h1 id="page-title" tabindex="-1">' + title + '</h1>';
-  const titles = { home: '课程总览', exam: '模拟试卷', references: '资料索引' };
+  const titles = { home: '课程总览', math: '数学补给', exam: '模拟试卷', references: '资料索引' };
   const action = (label, href, variant = 'primary') => '<a class="button button-' + variant + '" href="' + href + '">' + label + '</a>';
   const completed = (group, id) => progress[group].includes(String(id));
   let currentRoute;
@@ -60,9 +61,9 @@
     { pane: 'practice', part: 'exercises', label: '练习' },
   ];
   const courseStages = [
-    { title: '建模与状态', chapters: [1, 2, 3] },
-    { title: '闭环特性、性能与稳定性', chapters: [4, 5, 6] },
-    { title: '状态反馈与观测器设计', chapters: [11] },
+    { title: '从调速度到预测运动', chapters: [1, 2, 3] },
+    { title: '看反馈管不管用', chapters: [4, 5, 6] },
+    { title: '自己设计控制办法', chapters: [11] },
   ];
 
   function loadProgress() {
@@ -111,8 +112,8 @@
         const lesson = chapterGuide[chapter.id].lessons[i];
         return {
           href: fragment(chapter, 's-' + (i + 1)), title: chapter.id + '.' + (i + 1) + ' ' + lesson.title, location: name + ' · 讲义',
-          terms: [topic.title, lesson.goal, lesson.opening, lesson.core.title, ...lesson.core.content,
-            ...lesson.parts.flatMap((part) => [part.title, ...part.content]), ...lesson.check, lesson.pitfall,
+          terms: [topic.title, lesson.goal, lesson.opening, lesson.takeaway, lesson.look,
+            ...lesson.parts.flatMap((part) => [part.title, ...part.content]), ...lesson.check,
             notes[chapter.id].topics[i].context, notes[chapter.id].topics[i].title, ...topic.content].filter(Boolean).join(' '),
         };
       }),
@@ -140,8 +141,44 @@
     ];
   }).concat(exam.map((question, i) => ({
     href: '#exam/q-' + (i + 1), title: question.title, location: '模拟卷 · ' + question.type, terms: toArray(question.prompt).join(' '),
+  })), mathBasics.map((item) => ({
+    href: '#math/' + item.id, title: item.title, location: '数学补给', terms: item.content.join(' '),
   }))).map((item) => ({ ...item, titleText: normalize(item.title), searchText: normalize(item.title + ' ' + item.location + ' ' + item.terms) }));
   const entriesByLink = new Map(searchIndex.map((item) => [item.href, item]));
+  const readingByExample = new Map();
+  const lessonHref = (chapter, part) => part.startsWith('#') ? part : fragment(chapter, part);
+  function addReading(href, lesson) {
+    if (!readingByExample.has(href)) readingByExample.set(href, new Set());
+    readingByExample.get(href).add(lesson);
+  }
+  for (const chapter of chapters) {
+    const guide = chapterGuide[chapter.id];
+    guide.practiceReading.forEach((section, i) => addReading(fragment(chapter, 'q-' + (i + 1)), fragment(chapter, 's-' + section)));
+    for (const [part, reference] of Object.entries(guide.extraReading)) {
+      addReading(fragment(chapter, part), lessonHref(chapter, reference));
+    }
+    guide.lessons.forEach((lesson, index) => {
+      const current = fragment(chapter, 's-' + (index + 1));
+      for (const part of lesson.links) addReading(lessonHref(chapter, part), current);
+    });
+  }
+  const examReading = [
+    ['#ch-11/s-2'], ['#ch-4/s-2', '#ch-4/s-3'], ['#ch-3/s-5'], ['#ch-6/s-1'], ['#ch-11/s-5'],
+    ['#ch-11/s-6', '#ch-11/s-8'], ['#ch-2/s-4'], ['#ch-3/s-2', '#ch-3/s-5'], ['#ch-6/s-3'], ['#ch-11/s-9'],
+  ];
+  examReading.forEach((references, i) => references.forEach((href) => addReading('#exam/q-' + (i + 1), href)));
+
+  function readingLinks(label, hrefs) {
+    if (!hrefs?.length) return '';
+    return '<div class="reading-links"><strong>' + label + '</strong><ul>' + hrefs.map((href) =>
+      '<li><a class="text-link" href="' + href + '">' + entriesByLink.get(href).title + '</a></li>'
+    ).join('') + '</ul></div>';
+  }
+
+  function beforeExample(chapter, part) {
+    const href = chapter ? fragment(chapter, part) : '#exam/' + part;
+    return readingLinks('卡住时可以回看', [...(readingByExample.get(href) || [])]);
+  }
 
   document.getElementById('chapter-nav').innerHTML = chapters.map((chapter) =>
     '<a class="nav-link" data-route="ch-' + chapter.id + '" href="' + fragment(chapter) + '"><span class="chapter-num">' +
@@ -152,7 +189,7 @@
     return '<a class="chapter-card" href="' + fragment(chapter) + '">' +
       '<div class="chapter-card-top"><span class="chapter-stamp tone-' + (chapter.id % 3) + '">' + pad(chapter.id) + '</span>' +
       '<span class="card-arrow" aria-hidden="true">↗</span></div>' +
-      '<h4>' + chapter.title + '</h4><p>' + chapter.summary + '</p>' +
+      '<h4>' + chapter.title + '</h4><p>' + chapterGuide[chapter.id].thread + '</p>' +
       '<div class="card-meta"><span>' + chapter.topics.length + ' 节讲义</span><span>' + (chapter.exercises.length + assignedFor(chapter).length) + ' 道习题</span>' +
       (completed('chapters', chapter.id) ? '<strong>已完成</strong>' : '') + '</div></a>';
   }
@@ -162,11 +199,12 @@
     const first = recent || chapters.find((chapter) => !completed('chapters', chapter.id)) || chapters[0];
     return '<section class="hero" aria-labelledby="page-title"><div class="hero-copy">' +
       titleMarkup('现代控制系统复习') +
-      '<p class="hero-description">先学怎样列模型和读响应，再判断闭环是否稳定，最后设计状态反馈与观测器。</p>' +
-      '<div class="hero-actions">' + action((recent ? '继续学习' : '开始学习') + ' <span aria-hidden="true">→</span>', fragment(first), 'hero') +
-      action('查看模拟卷', '#exam', 'hero-secondary') + '</div></div>' +
-      '<figure class="hero-plot" id="hero-plot"><div class="hero-plot-title"><strong>二阶系统阶跃响应</strong><span>ζ = 0.36</span></div>' +
-      '<canvas role="img" aria-label="二阶系统的欠阻尼阶跃响应，出现超调后逐渐收敛到参考值 1"></canvas><figcaption class="plot-legend"></figcaption></figure></section>' +
+      '<p class="hero-description">小车驶上地毯，速度慢了。它怎样发现自己慢了，又该多给多少动力？跟着这辆车，从读懂第一张图到亲手设计一套控制方法。</p>' +
+      '<div class="hero-actions">' + action((recent ? '继续学习' : '从第一节开始') + ' <span aria-hidden="true">→</span>',
+        fragment(first, recent ? '' : 's-1'), 'hero') +
+      action('数学补给', '#math', 'hero-secondary') + '</div></div>' +
+      '<figure class="hero-plot" id="hero-plot"><div class="hero-plot-title"><strong>给了新目标，小车怎样追上去？</strong></div>' +
+      '<canvas role="img" aria-label="横轴是时间，小车先超过目标值，摆动逐渐变小，最后接近目标 1"></canvas><figcaption class="plot-legend"></figcaption></figure></section>' +
       '<dl class="overview-stats" aria-label="课程内容">' + learning.map((stat) =>
         '<div><dt><span class="stat-icon ' + stat.tone + '" aria-hidden="true">' + stat.icon + '</span>' +
         stat.label + '</dt><dd>' + stat.value + '<small>' + stat.unit + '</small></dd></div>'
@@ -190,7 +228,7 @@
       '<' + heading + '>' + question.title + '</' + heading + '></div><button type="button" class="button button-outline button-small question-done" ' +
       'data-done="' + key + '" aria-label="标记已做：' + question.title + '" aria-pressed="' + completed('questions', key) + '">' +
       (completed('questions', key) ? '✓ 已做' : '标记已做') + '</button></div>' +
-      (question.code ? assignedSources(question, chapter) : '') +
+      (question.code ? assignedSources(question, chapter) : '') + beforeExample(chapter, id) +
       '<div class="question-prompt">' + blocks(question.prompt) + '</div>' +
       mainFigure +
       '<details class="answer"><summary><span class="answer-closed">展开参考答案</span><span class="answer-open">收起参考答案</span></summary>' +
@@ -228,11 +266,12 @@
     const fromSlides = slideExamples[chapter.id].map((example, i) =>
       '<article class="worked-example slide-example" id="ppt-' + (i + 1) + '" tabindex="-1">' +
       '<p class="source-label">' + sourceMarkup(slidePath(chapter), 'PPT 第 ' + example.pages + ' 页', parseInt(example.pages, 10)) +
-      '</p><h3>' + example.title + '</h3>' + blocks(example.prompt) + placedFigure(chapter.id, 'ppt-' + (i + 1)) +
+      '</p><h3>' + example.title + '</h3>' + beforeExample(chapter, 'ppt-' + (i + 1)) +
+      blocks(example.prompt) + placedFigure(chapter.id, 'ppt-' + (i + 1)) +
       callout('解题过程', example.steps, 'worked') + '</article>'
     );
     return fromSlides.join('') + '<article class="worked-example supplemental-example" id="variant" tabindex="-1">' +
-      '<p class="source-label">变式例题</p><h3>' + chapter.example.title + '</h3>' +
+      '<p class="source-label">变式例题</p><h3>' + chapter.example.title + '</h3>' + beforeExample(chapter, 'variant') +
       blocks(chapter.example.prompt) + placedFigure(chapter.id, 'variant') + callout('解题过程', chapter.example.steps, 'worked') + '</article>';
   }
 
@@ -249,7 +288,7 @@
       }
       const source = application.source;
       return '<article class="application-card" id="app-' + application.id + '" tabindex="-1"><p class="source-label">' +
-        application.field + '</p><h3>' + application.title + '</h3>' + blocks(application.prompt) +
+        application.field + '</p><h3>' + application.title + '</h3>' + beforeExample(chapter, 'app-' + application.id) + blocks(application.prompt) +
         placedFigure(chapter.id, 'app-' + application.id) +
         callout('展开解析', application.steps, 'application-answer') +
         (links.length ? '<div class="case-links">' + links.join('') + '</div>' : '') +
@@ -268,7 +307,7 @@
     const guide = chapterGuide[chapter.id];
     const done = completed('chapters', chapter.id);
     return '<section class="guide-panel guide-opening" aria-labelledby="guide-question"><h2 id="guide-question" tabindex="-1">' + guide.question + '</h2>' +
-      '<p>' + notes[chapter.id].intro + '</p><h3>学习目标</h3><ul class="guide-objectives">' +
+      '<p>' + guide.intro + '</p><h3>学完能做什么</h3><ul class="guide-objectives">' +
       guide.objectives.map((goal) => '<li>' + goal + '</li>').join('') + '</ul></section>' +
       '<section class="guide-panel" aria-labelledby="sequence"><div class="pane-heading"><h2 id="sequence" tabindex="-1">分节目录</h2>' +
       '<a class="text-link" href="' + fragment(chapter, 'notes') + '">通读本章 →</a></div>' +
@@ -285,33 +324,56 @@
       '" aria-pressed="' + done + '">' + (done ? '✓ 本章已完成' : '标记本章完成') + '</button></div></section>';
   }
 
-  const focusLabels = { definition: '定义', method: '方法', exam: '考点' };
+  function checkpoint([prompt, answer], heading = 'h4') {
+    return '<section class="lesson-check"><' + heading + '>试试看</' + heading + '>' + block(prompt) +
+      '<details><summary>看看怎么想</summary>' + blocks(answer) + '</details></section>';
+  }
+
+  function renderMathBasics() {
+    return '<header class="chapter-header">' + titleMarkup('数学补给') +
+      '<p>看到一个熟悉的符号却想不起怎么用，可以在这里做个小例子，再返回原来那一节。</p></header>' +
+      '<div class="math-basics"><nav class="guide-panel" aria-label="数学补给目录"><ul class="math-index">' +
+      mathBasics.map(({ id, title }) => '<li><a class="text-link" href="#math/' + id + '">' + title + '</a></li>').join('') +
+      '</ul></nav>' + mathBasics.map((item) =>
+        '<article class="guide-panel math-card" id="' + item.id + '" tabindex="-1"><h2>' + item.title + '</h2>' +
+        blocks(item.content) + checkpoint(item.check, 'h3') + '</article>'
+      ).join('') + '</div>';
+  }
 
   function renderLesson(chapter, topic, index) {
     const lesson = chapterGuide[chapter.id].lessons[index];
     const detail = notes[chapter.id].topics[index];
     const ref = 's-' + (index + 1);
+    const next = chapterGuide[chapter.id].lessons[index + 1];
+    const previous = index > 0 ? 's-' + index : '';
+    const visual = '<div class="lesson-visual"><p>' + lesson.look + '</p>' + placedFigure(chapter.id, ref) +
+      (chapter.id === 6 && index === 5 ? motion?.surfaceMarkup() || '' : '') + '</div>';
+    const teaching = lesson.parts.map((part, i) =>
+      '<section class="lesson-explanation"><h4>' + part.title + '</h4>' + blocks(part.content) + '</section>' +
+      (i === 1 ? visual : '')
+    ).join('');
     const related = lesson.links.map((part) => {
-      const href = part.startsWith('#') ? part : fragment(chapter, part);
+      const href = lessonHref(chapter, part);
       const entry = entriesByLink.get(href);
       return '<li><a class="text-link" href="' + href + '">' + entry.title + '</a>' +
         '<span>' + entry.location + '</span></li>';
     }).join('');
-    const [prompt, answer] = lesson.check;
     return '<article class="lesson-topic" data-lesson="' + (index + 1) + '" id="' + ref + '" tabindex="-1">' +
       '<header class="lesson-topic-header"><h3><span class="lesson-number">' + chapter.id + '.' + (index + 1) + '</span> ' + lesson.title + '</h3>' +
       '<p class="lesson-goal">' + lesson.goal + '</p></header><p class="lesson-opening">' + lesson.opening + '</p>' +
-      '<div class="lesson-key ' + lesson.core.kind + '"><h4><span class="lesson-key-label">' + focusLabels[lesson.core.kind] +
-      '</span>' + lesson.core.title + '</h4>' + blocks(lesson.core.content) + '</div>' +
-      placedFigure(chapter.id, ref) + (chapter.id === 6 && index === 5 ? motion?.surfaceMarkup() || '' : '') +
-      lesson.parts.map((part) => '<section class="lesson-explanation"><h4>' + part.title + '</h4>' + blocks(part.content) + '</section>').join('') +
-      (lesson.pitfall ? '<aside class="lesson-pitfall"><strong>易错</strong><p>' + lesson.pitfall + '</p></aside>' : '') +
-      '<section class="lesson-check"><h4>随堂检查</h4>' + block(prompt) + '<details><summary>查看答案</summary>' + block(answer) + '</details></section>' +
-      '<section class="lesson-related"><h4>相关例题、练习与实验</h4><ul>' + related + '</ul></section>' +
-      '<details class="lesson-detail"><summary>展开课件详解 · ' + topic.title + '</summary><div class="lesson-detail-body">' +
+      readingLinks('用到的旧知识', lesson.review?.map((part) => lessonHref(chapter, part))) + teaching +
+      '<div class="lesson-key"><h4>这节记住一件事</h4>' + block(lesson.takeaway) + '</div>' + checkpoint(lesson.check) +
+      '<section class="lesson-related"><h4>把这节的方法用一遍</h4><ul>' + related + '</ul></section>' +
+      '<details class="lesson-detail"><summary>对照课件 · ' + topic.title + '</summary><div class="lesson-detail-body">' +
       '<p class="source-label">' + sourceMarkup(slidePath(chapter), '往年 PPT ' + topic.pages, parseInt(topic.pages, 10)) +
       '</p>' + block(detail.context) + blocks(topic.content) + '</div></details>' +
-      (detail.title ? callout(detail.title, detail.steps) : '') + '</article>';
+      (detail.title ? callout(detail.title, detail.steps) : '') +
+      '<footer class="lesson-onward">' + block(lesson.onward) +
+      '<nav class="lesson-pagination" aria-label="切换小节">' +
+      '<a class="button button-outline" data-prev-lesson href="' + fragment(chapter, previous) + '">' +
+      (previous ? '← 上一节' : '← 本章导学') + '</a>' +
+      '<a class="button button-primary" data-next-lesson href="' + fragment(chapter, next ? 's-' + (index + 2) : 'exercises') + '">' +
+      (next ? next.title : '去做章末练习') + ' →</a></nav></footer></article>';
   }
 
   function renderLessons(chapter) {
@@ -319,9 +381,7 @@
       '<div class="pane-heading"><h2 id="notes" tabindex="-1">分节讲义</h2>' +
       '<a class="text-link" href="' + fragment(chapter, 'notes') + '" data-read-all>通读本章 →</a></div>' +
       '<details class="lesson-picker"><summary>跳到本章其他小节</summary><ol>' + lessonLinks(chapter) + '</ol></details>' +
-      chapter.topics.map((topic, i) => renderLesson(chapter, topic, i)).join('') +
-      '<nav class="lesson-pagination" data-lesson-pagination aria-label="切换小节" hidden>' +
-      '<a class="button button-outline" data-prev-lesson></a><a class="button button-primary" data-next-lesson></a></nav></section>';
+      chapter.topics.map((topic, i) => renderLesson(chapter, topic, i)).join('') + '</section>';
   }
 
   function renderCases(chapter) {
@@ -348,7 +408,9 @@
     guide: renderGuide,
     lessons: renderLessons,
     cases: renderCases,
-    lab: () => '<section class="lesson-part" aria-labelledby="lab"><h2 id="lab" tabindex="-1">交互实验</h2><div class="lab" id="lab-mount"></div></section>',
+    lab: (chapter) => '<section class="lesson-part" aria-labelledby="lab"><h2 id="lab" tabindex="-1">交互实验</h2>' +
+      '<p class="lab-first-try">' + chapterGuide[chapter.id].lab + '</p>' + beforeExample(chapter, 'lab') +
+      '<div class="lab" id="lab-mount"></div></section>',
     practice: renderPractice,
   };
 
@@ -357,7 +419,7 @@
     const next = chapters[order + 1];
     const previous = chapters[order - 1];
     return '<div class="chapter-route"><header class="chapter-header"><div class="chapter-eyebrow">第 ' + chapter.id + ' 章</div>' +
-      titleMarkup(chapter.title) + '<p>' + chapter.summary + '</p></header>' +
+      titleMarkup(chapter.title) + '<p>' + chapterGuide[chapter.id].thread + '</p></header>' +
       '<nav class="chapter-jump" aria-label="本章学习">' + chapterTabs.map(({ pane, part, label }) =>
         '<a data-pane-link="' + pane + '" href="' + fragment(chapter, part) + '">' + label + '</a>').join('') + '</nav>' +
       '<div class="lesson-layout"><div class="lesson-content">' +
@@ -489,20 +551,11 @@
     return { name: 'guide' };
   }
 
-  function showLesson(chapter, pane, index) {
+  function showLesson(pane, index) {
     for (const lesson of pane.querySelectorAll('[data-lesson]')) {
       lesson.hidden = Boolean(index) && Number(lesson.dataset.lesson) !== index;
     }
     pane.querySelector('[data-read-all]').hidden = !index;
-    const pagination = pane.querySelector('[data-lesson-pagination]');
-    pagination.hidden = !index;
-    if (!index) return;
-    const previous = pagination.querySelector('[data-prev-lesson]');
-    previous.href = fragment(chapter, index > 1 ? 's-' + (index - 1) : '');
-    previous.textContent = index > 1 ? '← 上一节' : '← 本章导学';
-    const next = pagination.querySelector('[data-next-lesson]');
-    next.href = fragment(chapter, index < chapter.topics.length ? 's-' + (index + 1) : 'exercises');
-    next.textContent = index < chapter.topics.length ? '下一节 →' : '章末练习 →';
   }
 
   function showChapterPane(chapter, part) {
@@ -526,7 +579,7 @@
       if (Number(link.dataset.lessonLink) === index) link.setAttribute('aria-current', 'location');
       else link.removeAttribute('aria-current');
     }
-    if (name === 'lessons') showLesson(chapter, pane, index);
+    if (name === 'lessons') showLesson(pane, index);
     if (name !== 'lab') currentLab?.pause();
     if (!fresh) return;
     if (name === 'lab') {
@@ -569,6 +622,8 @@
         view.innerHTML = renderExam();
       } else if (route === 'references') {
         view.innerHTML = renderReferences();
+      } else if (route === 'math') {
+        view.innerHTML = renderMathBasics();
       } else {
         view.innerHTML = renderHome();
         disposeChart = mountHero(document.getElementById('hero-plot'));
